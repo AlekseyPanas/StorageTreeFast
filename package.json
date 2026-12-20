@@ -1,0 +1,58 @@
+{
+  "name": "storage-tree",
+  "version": "1.0.0",
+  "description": "Personal inventory manager backed by Google Sheets, with hybrid search and an AI assistant",
+  "scripts": {
+    "start": "npm run build && node src/server/main.ts",
+    "serve": "node src/server/main.ts",
+    "build": "vite build",
+    "dev:web": "vite",
+    "dev:server": "node --watch src/server/main.ts",
+    "google:login": "node src/server/scripts/googleLogin.ts",
+    "google:setup": "node src/server/scripts/setupGoogleStorage.ts",
+    "migrate:legacy": "node src/server/scripts/migrateLegacySheet.ts",
+    "storage:copy": "node src/server/scripts/copyStorage.ts",
+    "requests": "node src/server/scripts/listFeatureRequests.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlekseyPanas/StorageTreeFast.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/AlekseyPanas/StorageTreeFast/issues"
+  },
+  "homepage": "https://github.com/AlekseyPanas/StorageTreeFast#readme",
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "google-auth-library": "^11.4.1",
+    "hono": "^5.0.3",
+    "preact": "^11.3.0",
+    "qrcode": "^1.5.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  }
+}
