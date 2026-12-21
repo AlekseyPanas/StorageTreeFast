@@ -1,6 +1,7 @@
 import { createContext, type ComponentChildren } from "preact";
 import { useCallback, useContext, useMemo, useState } from "preact/hooks";
 import type { NewItem } from "../../shared/domain/operations.ts";
+import { findNeedle } from "../lib/find.ts";
 import { NARROW_SCREEN_QUERY } from "./useMediaQuery.ts";
 import {
   type InventoryStore,
@@ -33,6 +34,11 @@ export interface AppContextValue {
   search: SearchState;
   /** Ids matching the search, or null when nothing is filtered. */
   visibleIds: Set<number> | null;
+  /** Find (like Ctrl+F): marks matches among the shown items without hiding anything. */
+  findQuery: string;
+  setFindQuery: (query: string) => void;
+  /** The find text as it is matched (trimmed, lower case); "" when not finding. */
+  findNeedle: string;
   selectedItemId: number | null;
   openItem: (itemId: number | null) => void;
   newItemDraft: Partial<NewItem> | null;
@@ -53,6 +59,7 @@ const TOAST_MILLISECONDS = 4500;
 export function AppProvider({ children }: { children: ComponentChildren }) {
   const store = useInventoryStore();
   const [query, setQuery] = useState("");
+  const [findQuery, setFindQuery] = useState("");
   const search = useSearch(query, store.snapshot?.version);
   const [selectedItemId, openItem] = useState<number | null>(null);
   const [newItemDraft, setNewItemDraft] = useState<Partial<NewItem> | null>(null);
@@ -81,6 +88,9 @@ export function AppProvider({ children }: { children: ComponentChildren }) {
     setQuery,
     search,
     visibleIds,
+    findQuery,
+    setFindQuery,
+    findNeedle: findNeedle(findQuery),
     selectedItemId,
     openItem,
     newItemDraft,

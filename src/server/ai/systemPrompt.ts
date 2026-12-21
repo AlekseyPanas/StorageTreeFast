@@ -43,6 +43,18 @@ Placement syntax (used in the volume and matter fields):
 - [(144?, 663?), 163]   nested group inside a spread
 The root is #0 EVERYTHING. Every other item needs at least one parent, ids must exist, and placements may never loop.
 
+Names define exactly which matter and volume an item covers, using this shorthand:
+- "X & RC": RC means related content; infer and include what obviously goes with X (Compressor & RC = the compressor plus its charger, case, etc.).
+- "X pw/ a, b": probably with. X is a container (its matter and the space inside it); a and b are likely inside but are not part of X.
+- "x & y": union of both.
+- "X Kit incl a, b": a set of things that go together, all part of the item's matter. "incl" lists members when useful (add RC if the list is incomplete) and implies Kit, so "Kit" can be dropped.
+
+What is worth recording:
+- Most things belong in the inventory. Significant things get their own item; small things that are one of many go into a single collection item.
+- Clothes only when they have a specific use someone might look for, or significance (winter jacket, ski pants, a meaningful gift), not ordinary t-shirts.
+- Souvenirs only when they matter a lot (a diploma, a meaningful gift, a collection being tracked).
+- Intellectual creations (notebooks, sketchbooks, things the user made): if they are still used or useful, file them under their use with an IP tag; otherwise under souvenirs with an IP tag.
+
 "Probably contains" (the contents field) is free text about what is likely inside a container without listing those things as items.
 
 Top level places: ${places || "(none yet)"}

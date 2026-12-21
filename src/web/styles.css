@@ -211,6 +211,8 @@ input[type="checkbox"] {
   flex: 1;
   min-width: 0;
   overflow: auto;
+  /* Sticky rows and headers stack only against each other, always below drawers and dialogs. */
+  isolation: isolate;
 }
 .wide .assistant {
   width: 420px;
@@ -355,70 +357,140 @@ input[type="checkbox"] {
   margin-left: 6px;
 }
 
-/* ---- Table ------------------------------------------------------------ */
+/* ---- Items: table and tiles ----------------------------------------- */
+/* The scroll container of the Items tab, so headers and section bars can stick to its top. */
+.table-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
 .table-scroll {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 0 16px 24px;
+  --header-height: 28px;
 }
+/* One line per item: fixed column widths, text cut off with an ellipsis (full text in the tooltip). */
 .items-table {
-  width: 100%;
-  border-collapse: collapse;
+  table-layout: fixed;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
   background: var(--surface);
-  border-radius: var(--radius);
-  overflow: hidden;
 }
+/* Cells show their full text by default (wrapping onto more lines); a column's ¶/⋯ toggle
+   cuts it to one line instead, via a "single-line-<column>" class on the table. */
 .items-table th,
 .items-table td {
-  padding: 8px 10px;
+  padding: 3px 8px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.items-table th {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.items-table.single-line-name td.name-cell,
+.items-table.single-line-placement td.placement-cell,
+.items-table.single-line-tags td.tags-cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.items-table td.tags-cell .tag {
+  margin-bottom: 2px;
+}
+.single-line-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  padding: 0 3px;
+  color: var(--muted);
+  font-size: 1em;
+  line-height: 1;
+  opacity: 0.6;
+}
+.single-line-toggle:hover,
+.single-line-toggle.active {
+  opacity: 1;
+  color: var(--accent);
+}
+.items-table th.sortable {
+  padding-right: 24px;
 }
 .items-table th {
   position: sticky;
   top: 0;
+  height: var(--header-height);
   background: var(--surface-2);
-  font-size: 0.82em;
+  font-size: 0.78em;
   color: var(--muted);
   font-weight: 600;
-  z-index: 1;
-  white-space: nowrap;
+  z-index: 3;
+  overflow: visible;
 }
 .items-table tbody tr {
   cursor: pointer;
 }
-.items-table tbody tr:hover {
+.items-table tbody tr.item-row:hover {
   background: var(--accent-soft);
 }
-.sortable {
+.header-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   user-select: none;
 }
-.name-cell {
-  min-width: 220px;
+.column-resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 9px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 4;
+  touch-action: none;
+}
+.column-resizer:hover,
+.column-resizer:active {
+  background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat;
 }
 .item-name {
   font-weight: 500;
 }
 .kind-icon {
-  margin-right: 6px;
+  margin-right: 5px;
 }
-.path-cell {
+.item-contents,
+.placement-cell .subtle {
   color: var(--muted);
-  font-size: 0.88em;
-  min-width: 160px;
+  font-size: 0.85em;
 }
 .placement-cell {
-  font-size: 0.88em;
-  min-width: 140px;
+  font-size: 0.86em;
+}
+.tags-cell .tag {
+  margin: 0 3px 0 0;
+}
+.id-cell {
+  color: var(--muted);
+  font-size: 0.8em;
 }
 .field-cell {
   text-align: center;
-  width: 1%;
+  padding: 0 !important;
 }
 .field-checkbox {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   cursor: pointer;
 }
 .field-text {
@@ -434,12 +506,6 @@ input[type="checkbox"] {
 .field-header {
   position: relative;
 }
-.menu-button {
-  border: none;
-  background: none;
-  padding: 0 2px;
-  font-size: 0.9em;
-}
 .menu {
   position: absolute;
   top: 100%;
@@ -447,12 +513,18 @@ input[type="checkbox"] {
   z-index: 10;
   display: flex;
   flex-direction: column;
-  min-width: 190px;
+  min-width: 210px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
   padding: 4px;
+  white-space: normal;
+}
+.menu-title {
+  margin: 4px 8px 6px;
+  color: var(--text);
+  font-weight: 600;
 }
 .menu button {
   border: none;
@@ -1058,22 +1130,9 @@ ins {
   .table-scroll {
     padding: 0 6px 24px;
   }
-  .items-table .placement-cell,
-  .items-table .tags-cell,
-  .items-table td:last-child,
-  .items-table th:nth-last-child(-n + 3) {
-    display: none;
-  }
   .items-table th,
   .items-table td {
-    padding: 8px 6px;
-  }
-  .name-cell {
-    min-width: 0;
-  }
-  .path-cell {
-    min-width: 0;
-    font-size: 0.8em;
+    padding: 5px 6px;
   }
   .child-list {
     columns: 1;
@@ -1087,19 +1146,13 @@ ins {
 }
 
 /* ---- Additions from usability review ----------------------------------- */
+/* The whole cell is the touch target, so the checkbox itself can stay small. */
 .checkbox-hit-area {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  min-height: 36px;
+  min-height: 26px;
   cursor: pointer;
-}
-.field-progress {
-  font-size: 0.75em;
-  color: var(--accent);
-  margin-left: 4px;
-  font-weight: normal;
 }
 .compact-select {
   width: auto;
@@ -1213,4 +1266,511 @@ ins {
 .assistant-engine {
   font-size: 0.75em;
   padding: 4px 10px 0;
+}
+
+/* ---- Sections --------------------------------------------------------- */
+/* Group bars: the outer level is dark like the original sheet's dividers, deeper levels are
+   lighter. Each sticks below the bars of the levels above it while its group is on screen. */
+.table-scroll {
+  --group-bar-height: 26px;
+}
+.items-table tr.group-divider td {
+  position: sticky;
+  top: calc(var(--header-height) + var(--depth, 0) * var(--group-bar-height));
+  z-index: calc(2 + 3 - var(--depth, 0));
+  padding: 0;
+  overflow: visible;
+}
+.group-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--group-bar-height);
+  padding: 0 10px;
+  font-weight: 600;
+  cursor: pointer;
+  /* Stays in view when the table scrolls sideways. */
+  position: sticky;
+  left: 0;
+  width: min(100%, calc(100vw - 32px));
+}
+.group-bar.depth-0 {
+  background: #1c2420;
+  color: #f2f5f3;
+}
+.group-bar.depth-1 {
+  background: #4a5550;
+  color: #f2f5f3;
+  padding-left: 24px;
+}
+.group-bar.depth-2 {
+  background: var(--surface-2);
+  color: var(--text);
+  padding-left: 38px;
+}
+@media (prefers-color-scheme: dark) {
+  .group-bar.depth-0 {
+    background: #000;
+    box-shadow: inset 0 1px 0 var(--border);
+  }
+  .group-bar.depth-1 {
+    background: #2b332f;
+  }
+}
+.group-toggle {
+  display: inline-block;
+  width: 1.2em;
+  opacity: 0.8;
+}
+.group-count {
+  margin-left: 8px;
+  font-weight: 400;
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+.group-add {
+  margin-left: auto;
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  padding: 0 9px;
+  line-height: 1.4;
+}
+.tag.section-tag {
+  background: var(--text);
+  color: var(--surface);
+}
+.section-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.section-chip {
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.85em;
+}
+.section-chip.selected {
+  background: var(--text);
+  color: var(--surface);
+  border-color: var(--text);
+}
+.section-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 12px;
+}
+.section-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.section-list-name {
+  flex: 1;
+  font-weight: 500;
+}
+.section-list-actions {
+  display: flex;
+  gap: 4px;
+}
+.section-list-actions button {
+  padding: 2px 8px;
+}
+.section-add-form {
+  display: flex;
+  gap: 8px;
+}
+.section-add-form input {
+  flex: 1;
+}
+
+/* ---- Search help ------------------------------------------------------ */
+.search-help-button {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-weight: 700;
+  margin-left: 6px;
+}
+.tip.all-help {
+  color: var(--accent);
+  font-weight: 600;
+}
+.help-topic h3 {
+  margin: 14px 0 4px;
+  font-size: 1em;
+}
+.help-topic p {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.help-examples {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.help-examples .tip {
+  background: transparent;
+  border-radius: 6px;
+}
+.help-examples .tip:hover {
+  background: var(--accent-soft);
+}
+/* Leave room for the help button after the search box. */
+.search .search-meta {
+  right: 52px;
+}
+
+/* ---- Tiles ------------------------------------------------------------ */
+/* Boxes fill each row left to right, then top to bottom, in the table's order. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+  padding-top: 6px;
+}
+.tile-divider {
+  grid-column: 1 / -1;
+  position: sticky;
+  top: calc(var(--depth, 0) * var(--group-bar-height));
+  z-index: calc(2 + 3 - var(--depth, 0));
+}
+.tile-divider .group-bar {
+  width: auto;
+  border-radius: 6px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.tile:hover {
+  border-color: var(--accent);
+}
+.tile-title {
+  font-weight: 600;
+  font-size: 0.92em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.tile.kind-category .tile-title {
+  font-style: italic;
+  font-weight: 500;
+  color: var(--muted);
+}
+.tile-line {
+  color: var(--muted);
+  font-size: 0.8em;
+  overflow-wrap: anywhere;
+}
+/* The same one-line choices as the table's columns. */
+.tiles.single-line-name .tile-title,
+.tiles.single-line-name .tile-contents,
+.tiles.single-line-placement .tile-placement {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tiles.single-line-tags .tile-footer {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.tile-line.dim {
+  opacity: 0.75;
+}
+.tile-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 3px;
+}
+.tile-footer .tag {
+  margin: 0;
+  font-size: 0.7em;
+}
+.tile-field .checkbox-hit-area {
+  min-height: 0;
+  gap: 3px;
+}
+.tile-field .field-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+.field-caption {
+  font-size: 0.72em;
+  color: var(--muted);
+}
+.photo-mark {
+  font-size: 0.85em;
+}
+@media (max-width: 900px) {
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+/* ---- Tree: sticky ancestors ------------------------------------------- */
+/* Each row sticks at its depth while its children are on screen, like an editor's sticky scroll. */
+.tree-row {
+  position: sticky;
+  top: calc(var(--depth, 0) * var(--tree-row-height));
+  z-index: calc(100 - var(--depth, 0));
+  height: var(--tree-row-height);
+  min-height: 0;
+  background: var(--bg);
+}
+.tree-view {
+  --tree-row-height: 30px;
+}
+.tree-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* Checkbox columns are narrow; their headers use the space edge to edge. */
+.items-table th.field-header {
+  padding: 3px 2px;
+  text-align: center;
+  font-size: 0.72em;
+}
+
+/* ---- Categories stand out ---------------------------------------------- */
+/* EEL categories describe whole classes of things, so they get a warm tint wherever listed. */
+:root {
+  --category-tint: color-mix(in srgb, #d4a017 13%, var(--surface));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --category-tint: color-mix(in srgb, #d4a017 16%, var(--surface));
+  }
+}
+.items-table tr.item-row.kind-category td,
+.tile.kind-category {
+  background: var(--category-tint);
+}
+
+/* ---- Arrange: group by …, then sort by … -------------------------------- */
+.arrange-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 8px;
+  font-size: 0.88em;
+}
+.arrange-label {
+  color: var(--muted);
+}
+.arrange-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.arrange-then {
+  color: var(--muted);
+}
+.level-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 600;
+}
+.level-chip button {
+  border: none;
+  background: none;
+  color: inherit;
+  padding: 0 5px;
+  opacity: 0.75;
+}
+.level-chip button:hover {
+  opacity: 1;
+}
+.sort-direction {
+  padding: 2px 9px;
+}
+@media (max-width: 900px) {
+  .arrange-bar {
+    padding: 0 10px 8px;
+  }
+}
+.items-table tr.item-row.kind-category:hover td {
+  background: var(--accent-soft);
+}
+
+/* ---- Collapsible top bar ------------------------------------------------ */
+.topbar-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+  padding: 0 12px;
+  padding-top: env(safe-area-inset-top);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85em;
+}
+.collapse-toggle {
+  border: none;
+  background: none;
+  color: var(--muted);
+  padding: 0 6px;
+  line-height: 1.4;
+}
+.collapse-toggle:hover {
+  color: var(--text);
+}
+.strip-search {
+  display: inline-flex;
+  gap: 4px;
+  color: var(--accent);
+  min-width: 0;
+}
+.strip-search .link-button {
+  border: none;
+  background: none;
+  color: inherit;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.one-line-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.88em;
+}
+.one-line-toggles button {
+  padding: 2px 8px;
+}
+.one-line-toggles button.active {
+  background: var(--text);
+  color: var(--surface);
+  border-color: var(--text);
+}
+button.active-toggle {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* ---- Find (like Ctrl+F) ------------------------------------------------- */
+.search-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 980px;
+}
+.search-row .search {
+  flex: 3;
+  max-width: none;
+}
+.find {
+  flex: 2;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.find-input {
+  border-radius: 999px;
+  padding: 8px 14px;
+  padding-right: 120px;
+}
+.find-controls {
+  position: absolute;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.85em;
+}
+.find-count {
+  color: var(--muted);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.find-count.none {
+  color: var(--danger);
+}
+.find-controls button {
+  border: none;
+  background: none;
+  padding: 0 6px;
+  font-size: 1.1em;
+}
+/* Every match is tinted and its text marked; the current one is outlined strongly. */
+mark.find-mark {
+  background: #f5d547;
+  color: #1c2420;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.items-table tr.item-row[data-find-match] td,
+.tile[data-find-match],
+.tree-row[data-find-match] {
+  background: color-mix(in srgb, #f5d547 16%, var(--surface));
+}
+.items-table tr.item-row.find-current td {
+  background: color-mix(in srgb, #f5d547 34%, var(--surface));
+}
+.items-table tr.item-row.find-current td:first-child {
+  box-shadow: inset 3px 0 0 #e0a800;
+}
+.tile.find-current,
+.tree-row.find-current {
+  background: color-mix(in srgb, #f5d547 34%, var(--surface));
+  outline: 2px solid #e0a800;
+  outline-offset: -2px;
+}
+.find-current mark.find-mark {
+  background: #ff9f1a;
+}
+@media (max-width: 900px) {
+  .search-row {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .find-input {
+    padding-right: 96px;
+  }
+}
+@media (max-width: 900px) {
+  /* Filter and Find share the row on phones. */
+  .search-row .search {
+    order: 0;
+    flex: 1 1 0;
+  }
+  .search-row .find {
+    flex: 1 1 0;
+  }
+}
+/* Tree rows are one line so sticky ancestors stack evenly, but a match shows its full name. */
+.tree-row[data-find-match] {
+  height: auto;
+  min-height: var(--tree-row-height);
+}
+.tree-row[data-find-match] .tree-label {
+  white-space: normal;
 }

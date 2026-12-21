@@ -1,4 +1,10 @@
-import type { FieldDefinition, Item, ItemId, TagDefinition } from "../../shared/domain/item.ts";
+import type {
+  FieldDefinition,
+  Item,
+  ItemId,
+  SectionDefinition,
+  TagDefinition,
+} from "../../shared/domain/item.ts";
 import { ROOT_ITEM_ID } from "../../shared/domain/item.ts";
 import {
   type PlacementExpression,
@@ -22,7 +28,7 @@ export interface ParsedPlacement {
 }
 
 /**
- * The whole inventory held in memory: items, user defined fields and tags,
+ * The whole inventory held in memory: items, user defined fields, tags and sections,
  * plus relationship lookups derived from the placement expressions.
  *
  * Derived data (parsed placements, child index) is computed lazily and
@@ -32,14 +38,22 @@ export class Inventory {
   private readonly itemsById: Map<ItemId, Item>;
   private readonly fieldsByKey: Map<string, FieldDefinition>;
   private readonly tagsByName: Map<string, TagDefinition>;
+  /** In display order. */
+  private sections: SectionDefinition[];
 
   private parsedPlacementCache = new Map<string, ParsedPlacement>();
   private childLinksCache: Map<ItemId, ParentLink[]> | null = null;
 
-  constructor(items: Item[], fields: FieldDefinition[], tags: TagDefinition[]) {
+  constructor(
+    items: Item[],
+    fields: FieldDefinition[],
+    tags: TagDefinition[],
+    sections: SectionDefinition[] = [],
+  ) {
     this.itemsById = new Map(items.map((item) => [item.id, item]));
     this.fieldsByKey = new Map(fields.map((field) => [field.key, field]));
     this.tagsByName = new Map(tags.map((tag) => [tag.name, tag]));
+    this.sections = [...sections];
   }
 
   /** Deep copy, used to try operations without touching the live state. */
@@ -48,6 +62,7 @@ export class Inventory {
       structuredClone(this.allItems()),
       structuredClone(this.allFields()),
       structuredClone(this.allTags()),
+      structuredClone(this.allSections()),
     );
   }
 
@@ -117,6 +132,36 @@ export class Inventory {
     this.tagsByName.set(tag.name, tag);
   }
 
+  // ---- sections -----------------------------------------------------------
+
+  allSections(): SectionDefinition[] {
+    return [...this.sections];
+  }
+
+  getSection(name: string): SectionDefinition | undefined {
+    return this.sections.find((section) => section.name === name);
+  }
+
+  sectionIndex(name: string): number {
+    return this.sections.findIndex((section) => section.name === name);
+  }
+
+  /** Inserts a new section, or replaces one of the same name; `position` defaults to the end. */
+  putSection(section: SectionDefinition, position?: number): void {
+    const existingIndex = this.sectionIndex(section.name);
+    if (existingIndex >= 0 && position === undefined) {
+      this.sections[existingIndex] = section;
+      return;
+    }
+    if (existingIndex >= 0) this.sections.splice(existingIndex, 1);
+    const index = clampIndex(position ?? this.sections.length, this.sections.length);
+    this.sections.splice(index, 0, section);
+  }
+
+  removeSection(name: string): void {
+    this.sections = this.sections.filter((section) => section.name !== name);
+  }
+
   // ---- relationships ------------------------------------------------------
 
   /** Parses (with caching) the volume or matter placement of an item. */
@@ -148,33 +193,6 @@ export class Inventory {
 
   childLinksOf(itemId: ItemId): ParentLink[] {
     return this.childLinkIndex().get(itemId) ?? [];
-  }
-
-  /**
-   * The single most representative path from the root down to the item's parent,
-   * preferring definite volume parents, then matter parents, then possibilities.
-   * Returned root first, excluding the item itself.
-   */
-  primaryAncestorChain(itemId: ItemId): Item[] {
-    const chain: Item[] = [];
-    const visited = new Set<ItemId>([itemId]);
-    let current = this.primaryParentLink(itemId);
-
-    while (current && !visited.has(current.parentId)) {
-      const parent = this.itemsById.get(current.parentId);
-      if (!parent) break;
-      chain.unshift(parent);
-      visited.add(parent.id);
-      current = this.primaryParentLink(parent.id);
-    }
-    return chain;
-  }
-
-  primaryParentLink(itemId: ItemId): ParentLink | undefined {
-    const links = this.parentLinksOf(itemId).filter((link) => this.itemsById.has(link.parentId));
-    const rank = (link: ParentLink) =>
-      (link.uncertain ? 2 : 0) + (link.relation === "matter" ? 1 : 0);
-    return [...links].sort((first, second) => rank(first) - rank(second))[0];
   }
 
   /** True if `ancestorId` is reachable from `itemId` through any parent edges. */
@@ -213,4 +231,8 @@ export class Inventory {
   private invalidateDerivedData(): void {
     this.childLinksCache = null;
   }
+}
+
+function clampIndex(index: number, length: number): number {
+  return Math.min(Math.max(Math.trunc(index), 0), length);
 }

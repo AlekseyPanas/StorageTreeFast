@@ -8,6 +8,7 @@ export interface ItemDraft {
   name: string;
   kind: ItemKind;
   tagsText: string;
+  sections: string[];
   volume: string;
   matter: string;
   contents: string;
@@ -91,6 +92,8 @@ export function ItemFormFields({ draft, onChange, selfId }: ItemFormFieldsProps)
         </datalist>
       </label>
 
+      <SectionPicker selected={draft.sections} onChange={(sections) => update({ sections })} />
+
       <label class="form-row">
         Probably contains
         <input
@@ -161,4 +164,36 @@ function appendTagSuggestion(tagsText: string, tagName: string): string {
   const typingNew = tagsText.trim() === "" || tagsText.trim().endsWith(TAG_SEPARATOR);
   const kept = typingNew ? existing : existing.slice(0, -1);
   return [...kept, tagName].join(`${TAG_SEPARATOR} `);
+}
+
+/** Sections as toggle chips; there are few enough to show them all. */
+function SectionPicker(props: { selected: string[]; onChange: (sections: string[]) => void }) {
+  const { store } = useApp();
+  const sections = store.snapshot?.sections ?? [];
+  if (sections.length === 0) return null;
+  return (
+    <div class="form-row">
+      Sections <span class="hint">tap to add or remove</span>
+      <div class="section-picker">
+        {sections.map((section) => {
+          const isSelected = props.selected.includes(section.name);
+          return (
+            <button
+              key={section.name}
+              type="button"
+              class={`section-chip${isSelected ? " selected" : ""}`}
+              aria-pressed={isSelected}
+              onClick={() => props.onChange(toggled(props.selected, section.name))}
+            >
+              {section.name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function toggled(names: string[], name: string): string[] {
+  return names.includes(name) ? names.filter((other) => other !== name) : [...names, name];
 }

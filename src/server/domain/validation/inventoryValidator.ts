@@ -3,6 +3,7 @@ import type { Inventory } from "../inventory.ts";
 import {
   AcyclicRule,
   KnownFieldsRule,
+  KnownSectionsRule,
   KnownTagsRule,
   MatterPartLocationRule,
   NamingRule,
@@ -21,6 +22,7 @@ export function defaultValidationRules(): ValidationRule[] {
     new AcyclicRule(),
     new NamingRule(),
     new KnownTagsRule(),
+    new KnownSectionsRule(),
     new KnownFieldsRule(),
     new MatterPartLocationRule(),
     new TextLengthRule(),

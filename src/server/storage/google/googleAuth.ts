@@ -67,8 +67,10 @@ export async function runLoginFlow(paths: GoogleCredentialPaths): Promise<void> 
 
   const authorizationCode = await new Promise<{ code: string; redirectUri: string }>(
     (resolve, reject) => {
+      // Captured while listening: once the server closes, its address (and port) is gone.
+      let redirectUri = "";
       const server = createServer((request, response) => {
-        const url = new URL(request.url ?? "/", "http://127.0.0.1");
+        const url = new URL(request.url ?? "/", "http://localhost");
         const code = url.searchParams.get("code");
         const error = url.searchParams.get("error");
         response.writeHead(200, { "content-type": "text/html" });
@@ -78,15 +80,17 @@ export async function runLoginFlow(paths: GoogleCredentialPaths): Promise<void> 
             : `<h2>Sign in failed: ${error}</h2>`,
         );
         server.close();
-        if (code) resolve({ code, redirectUri: redirectUriFor(server) });
+        if (code) resolve({ code, redirectUri });
         else reject(new Error(`Google sign in failed: ${error}`));
       });
 
-      server.listen(0, "127.0.0.1", () => {
+      // Google matches the redirect host exactly ("localhost" in Desktop clients); only the port may vary.
+      server.listen(0, "localhost", () => {
+        redirectUri = redirectUriFor(server);
         const client = new OAuth2Client({
           clientId: identity.client_id,
           clientSecret: identity.client_secret,
-          redirectUri: redirectUriFor(server),
+          redirectUri,
         });
         const consentUrl = client.generateAuthUrl({
           access_type: "offline",
@@ -111,7 +115,7 @@ export async function runLoginFlow(paths: GoogleCredentialPaths): Promise<void> 
 function redirectUriFor(server: ReturnType<typeof createServer>): string {
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  return `http://127.0.0.1:${port}`;
+  return `http://localhost:${port}`;
 }
 
 async function saveCredentials(tokenPath: string, credentials: Credentials): Promise<void> {

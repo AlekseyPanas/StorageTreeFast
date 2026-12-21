@@ -20,9 +20,16 @@ export class PersistenceQueue {
   /** Appends that failed, retried in order on the next flush so no history or chat row is lost. */
   private failedAppends: (() => Promise<void>)[] = [];
   private status: PersistenceStatus = { pendingWrites: 0, lastError: null, lastSavedAt: null };
+  private readonly onStatusChange: (status: PersistenceStatus) => void;
+  private lastReportedStatus = JSON.stringify(this.status);
 
-  constructor(debounceMilliseconds = 700) {
+  /** `onStatusChange` hears every change, e.g. to tell browsers that saving finished. */
+  constructor(
+    debounceMilliseconds = 700,
+    onStatusChange: (status: PersistenceStatus) => void = () => {},
+  ) {
     this.debounceMilliseconds = debounceMilliseconds;
+    this.onStatusChange = onStatusChange;
   }
 
   /** Schedules a whole-table save; later calls for the same table replace earlier ones. */
@@ -95,6 +102,8 @@ export class PersistenceQueue {
         this.status.lastError = error instanceof Error ? error.message : String(error);
         console.error(`Saving to storage failed: ${this.status.lastError}`);
         return false;
+      } finally {
+        this.reportStatus();
       }
     });
     this.chain = run.then(() => undefined);
@@ -104,5 +113,13 @@ export class PersistenceQueue {
   private refreshPendingCount(): void {
     this.status.pendingWrites =
       this.scheduledSnapshots.size + this.pendingAppends + this.failedAppends.length;
+    this.reportStatus();
+  }
+
+  private reportStatus(): void {
+    const current = JSON.stringify(this.status);
+    if (current === this.lastReportedStatus) return;
+    this.lastReportedStatus = current;
+    this.onStatusChange(this.getStatus());
   }
 }

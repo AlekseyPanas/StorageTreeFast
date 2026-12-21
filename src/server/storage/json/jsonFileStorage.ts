@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
-import type { FieldDefinition, Item, TagDefinition } from "../../../shared/domain/item.ts";
+import type {
+  FieldDefinition,
+  Item,
+  SectionDefinition,
+  TagDefinition,
+} from "../../../shared/domain/item.ts";
 import type {
   ChatMessage,
   Conversation,
@@ -82,6 +87,7 @@ export class JsonFileStorage implements StorageBackend {
   readonly items: SnapshotTable<Item>;
   readonly fields: SnapshotTable<FieldDefinition>;
   readonly tags: SnapshotTable<TagDefinition>;
+  readonly sections: SnapshotTable<SectionDefinition>;
   readonly proposals: SnapshotTable<Proposal>;
   readonly conversations: SnapshotTable<Conversation>;
   readonly featureRequests: SnapshotTable<FeatureRequest>;
@@ -96,6 +102,7 @@ export class JsonFileStorage implements StorageBackend {
     this.items = table<Item>("items");
     this.fields = table<FieldDefinition>("fields");
     this.tags = table<TagDefinition>("tags");
+    this.sections = table<SectionDefinition>("sections");
     this.proposals = table<Proposal>("proposals");
     this.conversations = table<Conversation>("conversations");
     this.featureRequests = table<FeatureRequest>("feature-requests");

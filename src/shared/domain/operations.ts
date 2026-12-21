@@ -4,10 +4,21 @@
  * so validation, history and proposals all share a single code path.
  */
 
-import type { FieldType, FieldValue, Item, ItemId, ItemKind, TagDefinition } from "./item.ts";
+import type {
+  FieldType,
+  FieldValue,
+  Item,
+  ItemId,
+  ItemKind,
+  SectionDefinition,
+  TagDefinition,
+} from "./item.ts";
 
 export type ItemChanges = Partial<
-  Pick<Item, "name" | "kind" | "tags" | "volume" | "matter" | "contents" | "notes" | "photos">
+  Pick<
+    Item,
+    "name" | "kind" | "tags" | "sections" | "volume" | "matter" | "contents" | "notes" | "photos"
+  >
 > & {
   /** Merged into the existing field values rather than replacing them. */
   fields?: Record<string, FieldValue>;
@@ -18,6 +29,8 @@ export interface NewItem {
   name: string;
   kind: ItemKind;
   tags: string[];
+  /** Defaults to no sections. */
+  sections?: string[];
   volume: string;
   matter: string;
   contents: string;
@@ -68,6 +81,27 @@ export interface CreateTagOperation {
   tag: TagDefinition;
 }
 
+export interface CreateSectionOperation {
+  type: "create_section";
+  section: SectionDefinition;
+  /** Index in the section order; appended at the end when omitted. */
+  position?: number;
+}
+
+/** Renames (also on every item), re-describes and/or moves a section. */
+export interface UpdateSectionOperation {
+  type: "update_section";
+  name: string;
+  changes: { name?: string; description?: string };
+  position?: number;
+}
+
+/** Removes the section and takes it off every item; the items themselves stay. */
+export interface DeleteSectionOperation {
+  type: "delete_section";
+  name: string;
+}
+
 export type InventoryOperation =
   | CreateItemOperation
   | UpdateItemOperation
@@ -75,7 +109,10 @@ export type InventoryOperation =
   | AttachPhotoOperation
   | CreateFieldOperation
   | DeleteFieldOperation
-  | CreateTagOperation;
+  | CreateTagOperation
+  | CreateSectionOperation
+  | UpdateSectionOperation
+  | DeleteSectionOperation;
 
 export type InventoryOperationType = InventoryOperation["type"];
 

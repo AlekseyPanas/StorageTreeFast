@@ -14,6 +14,10 @@ const itemFieldsShape = {
   name: z.string().optional(),
   kind: z.enum(["place", "item", "category"]).optional(),
   tags: z.array(z.string()).optional().describe("The complete tag list after the change"),
+  sections: z
+    .array(z.string())
+    .optional()
+    .describe("The complete list of sections after the change; each must already exist"),
   volume: z
     .string()
     .optional()
@@ -63,6 +67,13 @@ const changeSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create_tag"),
     tag: z.string(),
+    description: z.string(),
+    summary: z.string(),
+    reason: z.string(),
+  }),
+  z.object({
+    action: z.literal("create_section"),
+    section: z.string(),
     description: z.string(),
     summary: z.string(),
     reason: z.string(),
@@ -154,6 +165,7 @@ function toOperation(
           name: change.name,
           kind: change.kind ?? "item",
           tags: change.tags ?? [],
+          sections: change.sections ?? [],
           volume: resolvePlacement(change.volume, placeholderIds) ?? "",
           matter: resolvePlacement(change.matter, placeholderIds) ?? "",
           contents: change.contents ?? "",
@@ -185,6 +197,11 @@ function toOperation(
       };
     case "create_tag":
       return { type: "create_tag", tag: { name: change.tag, description: change.description } };
+    case "create_section":
+      return {
+        type: "create_section",
+        section: { name: change.section, description: change.description },
+      };
   }
 }
 
@@ -196,6 +213,7 @@ function itemChanges(
   if (change.name !== undefined) changes.name = change.name;
   if (change.kind !== undefined) changes.kind = change.kind;
   if (change.tags !== undefined) changes.tags = change.tags;
+  if (change.sections !== undefined) changes.sections = change.sections;
   if (change.volume !== undefined) changes.volume = resolvePlacement(change.volume, placeholderIds);
   if (change.matter !== undefined) changes.matter = resolvePlacement(change.matter, placeholderIds);
   if (change.contents !== undefined) changes.contents = change.contents;

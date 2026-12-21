@@ -44,32 +44,19 @@ export function createHttpApp(services: AppServices, options: HttpAppOptions): H
   /** Live updates so the phone and the Mac stay in sync without refreshing. */
   app.get("/api/events", (context) =>
     streamSSE(context, async (stream) => {
-      const unsubscribers = [
+      const relayed = [
+        ["inventory-changed", SERVER_EVENTS.inventoryChanged],
+        ["proposals-changed", SERVER_EVENTS.proposalsChanged],
+        ["chat-activity", SERVER_EVENTS.chatActivity],
+        ["storage-status", SERVER_EVENTS.storageStatus],
+      ] as const;
+      const unsubscribers = relayed.map(([appEvent, browserEvent]) =>
         services.events.subscribe(
-          "inventory-changed",
-          (payload) =>
-            void stream.writeSSE({
-              event: SERVER_EVENTS.inventoryChanged,
-              data: JSON.stringify(payload),
-            }),
+          appEvent,
+          (payload: unknown) =>
+            void stream.writeSSE({ event: browserEvent, data: JSON.stringify(payload) }),
         ),
-        services.events.subscribe(
-          "proposals-changed",
-          (payload) =>
-            void stream.writeSSE({
-              event: SERVER_EVENTS.proposalsChanged,
-              data: JSON.stringify(payload),
-            }),
-        ),
-        services.events.subscribe(
-          "chat-activity",
-          (payload) =>
-            void stream.writeSSE({
-              event: SERVER_EVENTS.chatActivity,
-              data: JSON.stringify(payload),
-            }),
-        ),
-      ];
+      );
       stream.onAbort(() => unsubscribers.forEach((unsubscribe) => unsubscribe()));
       while (!stream.aborted) {
         await stream.writeSSE({ event: "ping", data: "" });

@@ -10,6 +10,7 @@ export function presentSnapshot(services: AppServices): InventorySnapshot {
     items: inventory.allItems().map((item) => presentItem(inventory, item)),
     fields: inventory.allFields(),
     tags: inventory.allTags(),
+    sections: inventory.allSections(),
     issues: services.inventory.currentIssues(),
     storage: { description: services.storage.description, ...services.persistence.getStatus() },
     semanticSearchAvailable: services.semanticIndex.isReady(),

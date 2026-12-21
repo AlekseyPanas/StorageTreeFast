@@ -3,7 +3,7 @@ import type { ItemView } from "../../../shared/api/contracts.ts";
 import type { ItemChanges } from "../../../shared/domain/operations.ts";
 import { api } from "../../api/apiClient.ts";
 import { useApp } from "../../state/appContext.tsx";
-import { KIND_ICONS, pathLabel } from "../../lib/itemDisplay.ts";
+import { KIND_ICONS } from "../../lib/itemDisplay.ts";
 import { Modal } from "../Modal.tsx";
 import { PhotoButton } from "../PhotoButton.tsx";
 import { ItemPicker } from "./ItemPicker.tsx";
@@ -14,6 +14,7 @@ export function draftFromItem(item: ItemView): ItemDraft {
     name: item.name,
     kind: item.kind,
     tagsText: item.tags.join(`${TAG_SEPARATOR} `),
+    sections: [...item.sections],
     volume: item.volume,
     matter: item.matter,
     contents: item.contents,
@@ -32,6 +33,7 @@ function changesBetween(baseline: ItemDraft, draft: ItemDraft): ItemChanges {
   if (draft.name !== baseline.name) changes.name = draft.name;
   if (draft.kind !== baseline.kind) changes.kind = draft.kind;
   if (draft.tagsText !== baseline.tagsText) changes.tags = parseTags(draft.tagsText);
+  if (draft.sections.join("\n") !== baseline.sections.join("\n")) changes.sections = draft.sections;
   if (draft.volume !== baseline.volume) changes.volume = draft.volume;
   if (draft.matter !== baseline.matter) changes.matter = draft.matter;
   if (draft.contents !== baseline.contents) changes.contents = draft.contents;
@@ -122,7 +124,7 @@ export function ItemDrawer({ itemId }: { itemId: number }) {
       }
     >
       <p class="muted">
-        #{item.id} · {pathLabel(item) || "top level"}
+        #{item.id} · {item.volumeLabel ? `in ${item.volumeLabel}` : "top level"}
       </p>
       {item.kind !== "category" && store.snapshot?.assistant.available && (
         <PhotoButton

@@ -38,12 +38,14 @@ export function inverseOperationOf(entry: HistoryEntry): InverseResult {
       };
     case "create_field":
       return { ok: true, operation: { type: "delete_field", key: operation.key } };
+    case "create_section":
+      return { ok: true, operation: { type: "delete_section", name: operation.section.name } };
     default:
       return { ok: false, reason: `Undo is not supported for ${operation.type.replace("_", " ")}` };
   }
 }
 
 function restorableFields(item: Item) {
-  const { name, kind, tags, volume, matter, contents, notes, photos, fields } = item;
-  return { name, kind, tags, volume, matter, contents, notes, photos, fields };
+  const { name, kind, tags, sections, volume, matter, contents, notes, photos, fields } = item;
+  return { name, kind, tags, sections, volume, matter, contents, notes, photos, fields };
 }

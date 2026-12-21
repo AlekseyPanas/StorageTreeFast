@@ -30,6 +30,7 @@ runScript(async () => {
   const items = await copyPhotos(await source.items.load(), source, target);
   await target.fields.save(await source.fields.load());
   await target.tags.save(await source.tags.load());
+  await target.sections.save(await source.sections.load());
   await target.items.save(items);
   await target.proposals.save(await source.proposals.load());
   await target.conversations.save(await source.conversations.load());

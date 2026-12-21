@@ -185,6 +185,22 @@ export class KnownTagsRule implements ValidationRule {
   }
 }
 
+/** Sections define the table's segments, so an unknown one is a mistake (usually a typo). */
+export class KnownSectionsRule implements ValidationRule {
+  readonly ruleId = "known-sections";
+  readonly description = "Sections must exist in the section list";
+
+  check(inventory: Inventory): ValidationIssue[] {
+    return inventory
+      .allItems()
+      .flatMap((item) =>
+        item.sections
+          .filter((section) => !inventory.getSection(section))
+          .map((section) => issue(this, "error", item.id, `Unknown section "${section}"`)),
+      );
+  }
+}
+
 export class KnownFieldsRule implements ValidationRule {
   readonly ruleId = "known-fields";
   readonly description = "Custom field values must belong to a defined field and match its type";

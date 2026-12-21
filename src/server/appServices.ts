@@ -135,7 +135,9 @@ export async function openStorage(config: AppConfig): Promise<StorageBackend> {
 export async function createAppServices(adapters: AppAdapters): Promise<AppServices> {
   const { storage } = adapters;
   const events = new AppEvents();
-  const persistence = new PersistenceQueue();
+  const persistence = new PersistenceQueue(undefined, (status) =>
+    events.emit("storage-status", status),
+  );
   const semanticIndex = new SemanticIndex(
     adapters.embeddingModel,
     await FileEmbeddingCache.open(adapters.embeddingCachePath),

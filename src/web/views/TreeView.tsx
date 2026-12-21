@@ -1,8 +1,10 @@
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { ItemView } from "../../shared/api/contracts.ts";
 import { ROOT_ITEM_ID } from "../../shared/domain/item.ts";
 import { useApp } from "../state/appContext.tsx";
-import { KIND_ICONS, pathLabel } from "../lib/itemDisplay.ts";
+import { FindHighlight } from "../components/FindHighlight.tsx";
+import { idsLeadingToMatches, matchesFind } from "../lib/find.ts";
+import { KIND_ICONS } from "../lib/itemDisplay.ts";
 import {
   buildTreeModel,
   countDescendants,
@@ -16,7 +18,7 @@ type RelationFilter = "all" | "volume" | "matter";
 const DEFAULT_OPEN_DEPTH = 2;
 
 export function TreeView() {
-  const { store, visibleIds } = useApp();
+  const { store, visibleIds, findNeedle } = useApp();
   const items = store.snapshot?.items ?? [];
   const [relationFilter, setRelationFilter] = useState<RelationFilter>("all");
   // Expansion overrides keyed by tree path, so the same item can be open in one place and closed in another.
@@ -28,6 +30,12 @@ export function TreeView() {
   );
   const itemsById = store.itemsById;
   const isFiltered = visibleIds !== null;
+  // Find also opens the branches that lead to a match (hiding nothing); new find text starts fresh.
+  const leadingToMatches = useMemo(
+    () => idsLeadingToMatches(model, itemsById, findNeedle),
+    [model, itemsById, findNeedle],
+  );
+  useEffect(() => setOverrides(new Map()), [findNeedle]);
 
   const toggle = (pathKey: string, open: boolean) =>
     setOverrides(new Map(overrides).set(pathKey, !open));
@@ -81,8 +89,9 @@ export function TreeView() {
             pathKey={String(rootId)}
             depth={0}
             ancestors={new Set()}
-            isOpen={(pathKey, depth) =>
-              overrides.get(pathKey) ?? (isFiltered || depth < DEFAULT_OPEN_DEPTH)
+            isOpen={(pathKey, depth, itemId) =>
+              overrides.get(pathKey) ??
+              (leadingToMatches.has(itemId) || isFiltered || depth < DEFAULT_OPEN_DEPTH)
             }
             onToggle={toggle}
           />
@@ -101,23 +110,27 @@ interface TreeNodeProps {
   depth: number;
   /** Items above this node on the current branch, to stop on cycles. */
   ancestors: Set<number>;
-  isOpen: (pathKey: string, depth: number) => boolean;
+  isOpen: (pathKey: string, depth: number, itemId: number) => boolean;
   onToggle: (pathKey: string, currentlyOpen: boolean) => void;
 }
 
 function TreeNode(props: TreeNodeProps) {
-  const { openItem, startNewItem } = useApp();
+  const { openItem, startNewItem, findNeedle } = useApp();
   const { item, edge, model, itemsById, pathKey, depth } = props;
   if (!item) return null;
 
   const children = props.ancestors.has(item.id) ? [] : (model.childrenOf.get(item.id) ?? []);
-  const open = props.isOpen(pathKey, depth);
+  const open = props.isOpen(pathKey, depth, item.id);
   const descendantCount = children.length > 0 ? countDescendants(model, item.id) : 0;
   const branchAncestors = new Set(props.ancestors).add(item.id);
 
   return (
     <li class={`tree-node kind-${item.kind}`}>
-      <div class="tree-row">
+      <div
+        class="tree-row"
+        style={{ "--depth": depth }}
+        data-find-match={matchesFind(item, findNeedle) || undefined}
+      >
         {children.length > 0 ? (
           <button
             class="twisty"
@@ -129,14 +142,12 @@ function TreeNode(props: TreeNodeProps) {
         ) : (
           <span class="twisty-spacer" />
         )}
-        <button class="tree-label" onClick={() => openItem(item.id)}>
+        <button class="tree-label" onClick={() => openItem(item.id)} title={item.name}>
           <span class="kind-icon">{KIND_ICONS[item.kind]}</span>
-          {item.name}
+          <FindHighlight text={item.name} />
         </button>
         {edge && <EdgeTags edge={edge} itemsById={itemsById} />}
-        {!edge && depth === 0 && item.path.length > 1 && (
-          <span class="via">in {pathLabel(item)}</span>
-        )}
+        {!edge && depth === 0 && item.volumeLabel && <span class="via">in {item.volumeLabel}</span>}
         {descendantCount > 0 && !open && <span class="count">{descendantCount}</span>}
         {item.kind !== "category" && (
           <button

@@ -54,14 +54,17 @@ export class InventoryService {
     const { storage } = this.dependencies;
     // Fields first: the items codec needs their types to decode custom columns.
     const fields = await storage.fields.load();
-    const [items, tags, history] = await Promise.all([
+    const [storedItems, tags, sections, history] = await Promise.all([
       storage.items.load(),
       storage.tags.load(),
+      storage.sections.load(),
       storage.history.load(),
     ]);
+    // Items saved before sections existed have no list yet.
+    const items = storedItems.map((item) => ({ ...item, sections: item.sections ?? [] }));
     this.history = history;
     this.idAllocator.observe(items.map((item) => item.id));
-    this.replaceState(new Inventory(items, fields, tags));
+    this.replaceState(new Inventory(items, fields, tags, sections));
   }
 
   /** Ids for new items, never handed out twice; see ItemIdAllocator. */
@@ -165,6 +168,11 @@ export class InventoryService {
     }
     if (touches((change) => change.upsertedTagNames.length > 0)) {
       persistence.scheduleSnapshot("tags", () => storage.tags.save(this.inventory.allTags()));
+    }
+    if (touches((change) => change.sectionsChanged)) {
+      persistence.scheduleSnapshot("sections", () =>
+        storage.sections.save(this.inventory.allSections()),
+      );
     }
 
     const timestamp = new Date().toISOString();

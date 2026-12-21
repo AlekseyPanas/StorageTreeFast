@@ -1,11 +1,13 @@
 /**
  * Imports the original StorageTree sheet from CSV exports into the app's storage.
  *
- *   npm run migrate:legacy -- --items Items.csv --tags Tags.csv [--target json|google] [--force]
+ *   npm run migrate:legacy -- --items Items.csv --tags Tags.csv [--ideas Ideas.txt] [--target json|google] [--force]
  *
+ * --ideas takes the text of the sheet's "Ideas Dump" tab and keeps it as an open feature request.
  * The original spreadsheet is only read from the exported files; it is never touched.
  */
 
+import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { loadConfig } from "../config.ts";
@@ -19,12 +21,13 @@ runScript(async () => {
   const args = readArguments({
     items: { type: "string" },
     tags: { type: "string" },
+    ideas: { type: "string" },
     target: { type: "string" },
     force: { type: "boolean" },
   });
   if (!args.items)
     throw new Error(
-      "Usage: npm run migrate:legacy -- --items Items.csv [--tags Tags.csv] [--target json|google]",
+      "Usage: npm run migrate:legacy -- --items Items.csv [--tags Tags.csv] [--ideas Ideas.txt] [--target json|google]",
     );
 
   const config = loadConfig();
@@ -44,16 +47,30 @@ runScript(async () => {
 
   await storage.fields.save(result.fields);
   await storage.tags.save(result.tags);
+  await storage.sections.save(result.sections);
   await storage.items.save(result.items);
+  if (args.ideas) {
+    await storage.featureRequests.save([
+      {
+        id: `FR-001-${randomUUID().slice(0, 4)}`,
+        title: "Ideas from the original StorageTree sheet",
+        request: (await readFile(args.ideas, "utf8")).trim(),
+        context: 'Imported verbatim from the "Ideas Dump" tab of the original sheet.',
+        status: "open",
+        conversationId: "",
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  }
 
   const issues = new InventoryValidator().validate(
-    new Inventory(result.items, result.fields, result.tags),
+    new Inventory(result.items, result.fields, result.tags, result.sections),
   );
   const errors = issues.filter((issue) => issue.severity === "error");
   const reportLines = [
     `# Migration report`,
     ``,
-    `Imported ${result.items.length} items, ${result.tags.length} tags, ${result.fields.length} columns into ${storage.description}.`,
+    `Imported ${result.items.length} items, ${result.sections.length} sections, ${result.tags.length} tags, ${result.fields.length} columns into ${storage.description}.`,
     ``,
     `## Changes made while importing`,
     ...result.report.map((line) => `- ${line}`),

@@ -4,11 +4,11 @@ import { ConnectDialog } from "./components/ConnectDialog.tsx";
 import { ItemDrawer } from "./components/item/ItemDrawer.tsx";
 import { NewItemDialog } from "./components/item/NewItemDialog.tsx";
 import { PhotoButton } from "./components/PhotoButton.tsx";
-import { SearchBar } from "./components/SearchBar.tsx";
-import { StatusIndicator } from "./components/StatusIndicator.tsx";
 import { Toasts } from "./components/Toasts.tsx";
+import { TopBar } from "./components/TopBar.tsx";
 import { type AppTab, AppProvider, useApp } from "./state/appContext.tsx";
 import { NARROW_SCREEN_QUERY, useMediaQuery } from "./state/useMediaQuery.ts";
+import { useStoredState } from "./state/useStoredState.ts";
 import { FeatureRequestsView } from "./views/FeatureRequestsView.tsx";
 import { HistoryView } from "./views/HistoryView.tsx";
 import { TableView } from "./views/TableView.tsx";
@@ -39,7 +39,13 @@ function Shell() {
   const [showConnect, setShowConnect] = useState(false);
   const [assistantCollapsed, setAssistantCollapsed] = useState(false);
   const isNarrow = useMediaQuery(NARROW_SCREEN_QUERY);
-  useGlobalShortcuts();
+  const [topBarCollapsed, setTopBarCollapsed] = useStoredState(
+    "storage-tree:top-bar-collapsed",
+    "0",
+  );
+  const collapsed = topBarCollapsed === "1";
+  const setCollapsed = (next: boolean) => setTopBarCollapsed(next ? "1" : "0");
+  useGlobalShortcuts(() => setCollapsed(false));
   useItemDeepLink();
 
   if (!store.snapshot) {
@@ -56,31 +62,15 @@ function Shell() {
 
   return (
     <div class={`shell ${isNarrow ? "narrow" : "wide"}`}>
-      <header class="topbar">
-        <div class="brand">🌳 StorageTree</div>
-        <SearchBar />
-        <div class="topbar-actions">
-          <StatusIndicator />
-          {!isNarrow && (
-            <button
-              class="icon-button"
-              title="Show or hide the assistant"
-              onClick={() => setAssistantCollapsed(!assistantCollapsed)}
-            >
-              ✨
-            </button>
-          )}
-          <button
-            class="icon-button"
-            title="Open on your phone"
-            onClick={() => setShowConnect(true)}
-          >
-            📱
-          </button>
-        </div>
-      </header>
+      <TopBar
+        isNarrow={isNarrow}
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        onToggleAssistant={() => setAssistantCollapsed(!assistantCollapsed)}
+        onConnect={() => setShowConnect(true)}
+      />
 
-      {!isNarrow && (
+      {!isNarrow && !collapsed && (
         <TabBar tabs={DESKTOP_TABS} current={mainTab} onSelect={setActiveTab} className="tabs" />
       )}
 
@@ -184,20 +174,29 @@ function CameraShortcut() {
 }
 
 /** "/" focuses the search bar, like most search-heavy apps. */
-function useGlobalShortcuts(): void {
+/** "/" focuses the filter and Ctrl+F / ⌘F the find box, first showing a collapsed top bar. */
+function useGlobalShortcuts(showTopBar: () => void): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const typing =
         event.target instanceof HTMLElement &&
         event.target.closest("input, textarea, select, [contenteditable]");
-      if (event.key === "/" && !typing) {
+      const isFind = event.key.toLowerCase() === "f" && (event.metaKey || event.ctrlKey);
+      if ((event.key === "/" && !typing) || isFind) {
         event.preventDefault();
-        document.querySelector<HTMLInputElement>(".search input")?.focus();
+        showTopBar();
+        // The boxes exist only once the expanded bar has rendered.
+        const selector = isFind ? ".find-input" : ".search input";
+        requestAnimationFrame(() => {
+          const input = document.querySelector<HTMLInputElement>(selector);
+          input?.focus();
+          input?.select();
+        });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [showTopBar]);
 }
 
 /** Links like /?item=764 open that item, e.g. from a QR label stuck on a box. */

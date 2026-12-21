@@ -4,11 +4,14 @@ import type {
   AttachPhotoOperation,
   CreateFieldOperation,
   CreateItemOperation,
+  CreateSectionOperation,
   CreateTagOperation,
   DeleteFieldOperation,
   DeleteItemOperation,
+  DeleteSectionOperation,
   InventoryOperation,
   UpdateItemOperation,
+  UpdateSectionOperation,
 } from "../../shared/domain/operations.ts";
 import {
   canonicalizePlacement,
@@ -36,6 +39,8 @@ export interface AppliedChange {
   upsertedFieldKeys: string[];
   upsertedTagNames: string[];
   deletedFieldKeys: string[];
+  /** True when the section list itself (names, descriptions, order) changed. */
+  sectionsChanged: boolean;
   /** Snapshot of the primary item before the change, if it existed. */
   before: Item | null;
 }
@@ -68,6 +73,12 @@ export class OperationApplier {
         return this.deleteField(inventory, operation);
       case "create_tag":
         return this.createTag(inventory, operation);
+      case "create_section":
+        return this.createSection(inventory, operation);
+      case "update_section":
+        return this.updateSection(inventory, operation);
+      case "delete_section":
+        return this.deleteSection(inventory, operation);
     }
   }
 
@@ -78,6 +89,7 @@ export class OperationApplier {
 
     const item: Item = {
       ...draft,
+      sections: draft.sections ?? [],
       name: draft.name.trim(),
       volume: canonicalizePlacement(draft.volume),
       matter: canonicalizePlacement(draft.matter),
@@ -241,6 +253,76 @@ export class OperationApplier {
     });
   }
 
+  private createSection(inventory: Inventory, operation: CreateSectionOperation): AppliedChange {
+    const name = operation.section.name.trim();
+    if (!name) throw new OperationError("Section name is required");
+    if (inventory.getSection(name)) throw new OperationError(`Section "${name}" already exists`);
+
+    inventory.putSection({ name, description: operation.section.description }, operation.position);
+    return buildChange(operation, `Added section "${name}"`, { sectionsChanged: true });
+  }
+
+  private updateSection(inventory: Inventory, operation: UpdateSectionOperation): AppliedChange {
+    const existing = inventory.getSection(operation.name);
+    if (!existing) throw new OperationError(`Section "${operation.name}" does not exist`);
+
+    const newName = operation.changes.name?.trim() ?? existing.name;
+    if (!newName) throw new OperationError("Section name is required");
+    if (newName !== existing.name && inventory.getSection(newName))
+      throw new OperationError(`Section "${newName}" already exists`);
+
+    const position = operation.position ?? inventory.sectionIndex(existing.name);
+    inventory.removeSection(existing.name);
+    inventory.putSection(
+      { name: newName, description: operation.changes.description ?? existing.description },
+      position,
+    );
+    const itemIds =
+      newName === existing.name
+        ? []
+        : this.replaceSectionOnItems(inventory, existing.name, newName);
+
+    return buildChange(
+      operation,
+      newName === existing.name
+        ? `Updated section "${newName}"`
+        : `Renamed section "${existing.name}" to "${newName}"`,
+      { sectionsChanged: true, upsertedItemIds: itemIds },
+    );
+  }
+
+  private deleteSection(inventory: Inventory, operation: DeleteSectionOperation): AppliedChange {
+    if (!inventory.getSection(operation.name))
+      throw new OperationError(`Section "${operation.name}" does not exist`);
+
+    inventory.removeSection(operation.name);
+    const itemIds = this.replaceSectionOnItems(inventory, operation.name, null);
+    return buildChange(
+      operation,
+      `Removed section "${operation.name}"` +
+        (itemIds.length ? ` (from ${itemIds.length} item(s))` : ""),
+      { sectionsChanged: true, upsertedItemIds: itemIds },
+    );
+  }
+
+  /** Renames (or with null, removes) a section on every item listed under it. */
+  private replaceSectionOnItems(
+    inventory: Inventory,
+    oldName: string,
+    newName: string | null,
+  ): ItemId[] {
+    const itemIds: ItemId[] = [];
+    for (const item of inventory.allItems()) {
+      if (!item.sections.includes(oldName)) continue;
+      const renamed = item.sections.flatMap((section) =>
+        section === oldName ? (newName === null ? [] : [newName]) : [section],
+      );
+      inventory.putItem({ ...item, sections: [...new Set(renamed)], updatedAt: this.now() });
+      itemIds.push(item.id);
+    }
+    return itemIds;
+  }
+
   private itemChange(
     operation: InventoryOperation,
     summary: string,
@@ -264,6 +346,7 @@ function buildChange(
     upsertedFieldKeys: [],
     upsertedTagNames: [],
     deletedFieldKeys: [],
+    sectionsChanged: false,
     before: null,
     ...parts,
   };

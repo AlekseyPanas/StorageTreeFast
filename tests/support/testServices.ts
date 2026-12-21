@@ -18,6 +18,7 @@ export function makeItem(overrides: Partial<Item> & Pick<Item, "id" | "name">): 
   return {
     kind: "item",
     tags: [],
+    sections: [],
     volume: overrides.id === 0 ? "" : "0",
     matter: "",
     contents: "",

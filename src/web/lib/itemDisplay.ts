@@ -12,16 +12,6 @@ export const KIND_LABELS: Record<ItemView["kind"], string> = {
   category: "Category (EEL)",
 };
 
-/**
- * "CA › CALI CLOSET". The first two levels (EVERYTHING, then PHYSICAL or DIGITAL)
- * are the same for almost everything, so they are dropped when there is more to show.
- */
-export function pathLabel(item: ItemView): string {
-  const meaningful =
-    item.path.length > 2 ? item.path.slice(2) : item.path.filter((ancestor) => ancestor.id !== 0);
-  return meaningful.map((ancestor) => ancestor.name).join(" › ");
-}
-
 export function fieldValueOf(item: ItemView, field: FieldDefinition): FieldValue {
   return item.fields[field.key] ?? field.defaultValue;
 }

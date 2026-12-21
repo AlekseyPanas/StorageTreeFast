@@ -4,7 +4,12 @@
  * later) can be swapped by writing one new StorageBackend implementation.
  */
 
-import type { FieldDefinition, Item, TagDefinition } from "../../shared/domain/item.ts";
+import type {
+  FieldDefinition,
+  Item,
+  SectionDefinition,
+  TagDefinition,
+} from "../../shared/domain/item.ts";
 import type {
   ChatMessage,
   Conversation,
@@ -42,6 +47,8 @@ export interface StorageBackend {
   readonly items: SnapshotTable<Item>;
   readonly fields: SnapshotTable<FieldDefinition>;
   readonly tags: SnapshotTable<TagDefinition>;
+  /** In display order. */
+  readonly sections: SnapshotTable<SectionDefinition>;
   readonly proposals: SnapshotTable<Proposal>;
   readonly conversations: SnapshotTable<Conversation>;
   readonly featureRequests: SnapshotTable<FeatureRequest>;

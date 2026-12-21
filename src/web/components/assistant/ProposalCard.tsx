@@ -143,7 +143,12 @@ function draftForOperation(
 ): ItemDraft | null {
   if (operation.type === "create_item") {
     const { item } = operation;
-    return { ...item, tagsText: item.tags.join("; "), fields: { ...item.fields } };
+    return {
+      ...item,
+      tagsText: item.tags.join("; "),
+      sections: item.sections ?? [],
+      fields: { ...item.fields },
+    };
   }
   if (operation.type !== "update_item") return null;
 
@@ -170,6 +175,7 @@ function applyDraft(
     name: draft.name,
     kind: draft.kind,
     tags: parseTags(draft.tagsText),
+    sections: draft.sections,
     volume: draft.volume,
     matter: draft.matter,
     contents: draft.contents,

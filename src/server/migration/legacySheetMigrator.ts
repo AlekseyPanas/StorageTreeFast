@@ -7,7 +7,13 @@
  * Parent text "<196>" meant a matter parent; it moves to the matter column.
  */
 
-import type { FieldDefinition, Item, ItemKind, TagDefinition } from "../../shared/domain/item.ts";
+import type {
+  FieldDefinition,
+  Item,
+  ItemKind,
+  SectionDefinition,
+  TagDefinition,
+} from "../../shared/domain/item.ts";
 import { ROOT_ITEM_ID } from "../../shared/domain/item.ts";
 import { canonicalizePlacement, tryParsePlacement } from "../../shared/domain/placementSyntax.ts";
 
@@ -32,6 +38,7 @@ export interface MigrationResult {
   items: Item[];
   fields: FieldDefinition[];
   tags: TagDefinition[];
+  sections: SectionDefinition[];
   report: string[];
 }
 
@@ -43,11 +50,17 @@ export function migrateLegacyRows(
   const report: string[] = [];
   const fields = legacyFields(now);
   const usedIds = new Set<number>();
-  const parsedRows = itemRows.slice(HEADER_ROW_COUNT).filter(isItemRow);
-  const highestId = Math.max(...parsedRows.map((row) => Number(cell(row, COLUMN.id))));
+  const rows = itemRows.slice(HEADER_ROW_COUNT);
+  const highestId = Math.max(...rows.filter(isItemRow).map((row) => Number(cell(row, COLUMN.id))));
   let nextFreeId = highestId + 1;
+  const sections = new SectionTracker();
 
-  const items = parsedRows.map((row) => {
+  const items: Item[] = [];
+  for (const row of rows) {
+    if (!isItemRow(row)) {
+      sections.readDivider(row);
+      continue;
+    }
     let itemId = Number(cell(row, COLUMN.id));
     if (usedIds.has(itemId)) {
       const newId = nextFreeId++;
@@ -55,10 +68,52 @@ export function migrateLegacyRows(
       itemId = newId;
     }
     usedIds.add(itemId);
-    return migrateRow(row, itemId, now, report);
-  });
+    const item = migrateRow(row, itemId, now, report);
+    items.push({ ...item, sections: sections.sectionsFor(item) });
+  }
 
-  return { items, fields, tags: mergeTags(legacyTags, items), report };
+  return {
+    items,
+    fields,
+    tags: mergeTags(legacyTags, items),
+    sections: sections.definitions(),
+    report,
+  };
+}
+
+/**
+ * Follows the sheet's divider rows. A named divider (section name in the Tags column, no id)
+ * starts a section that covers the items below it. Unnamed dividers were drawn two ways: a
+ * black row before the DIGITAL places ended the last section, while light rows were spacers
+ * inside a section. The export has no colours, so an unnamed divider ends the section only
+ * when a place follows it.
+ */
+class SectionTracker {
+  private readonly names: string[] = [];
+  private current: string | null = null;
+  private afterUnnamedDivider = false;
+
+  readDivider(row: string[]): void {
+    const name = cell(row, COLUMN.tags).trim();
+    if (cell(row, COLUMN.id) !== "" || cell(row, COLUMN.name) !== "") return;
+    if (!name) {
+      this.afterUnnamedDivider = true;
+      return;
+    }
+    if (!this.names.includes(name)) this.names.push(name);
+    this.current = name;
+    this.afterUnnamedDivider = false;
+  }
+
+  sectionsFor(item: Item): string[] {
+    if (this.afterUnnamedDivider && item.kind === "place") this.current = null;
+    this.afterUnnamedDivider = false;
+    return this.current ? [this.current] : [];
+  }
+
+  definitions(): SectionDefinition[] {
+    return this.names.map((name) => ({ name, description: "" }));
+  }
 }
 
 function isItemRow(row: string[]): boolean {
@@ -76,6 +131,7 @@ function migrateRow(row: string[], itemId: number, now: string, report: string[]
     name,
     kind: classifyKind(itemId, name),
     tags: parseLegacyTags(cell(row, COLUMN.tags)),
+    sections: [],
     volume,
     matter,
     contents,

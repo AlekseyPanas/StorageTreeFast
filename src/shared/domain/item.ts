@@ -26,6 +26,8 @@ export interface Item {
   name: string;
   kind: ItemKind;
   tags: string[];
+  /** Sections the item is listed under; like tags, but sections split the table into segments. */
+  sections: string[];
   /** Volume parents: where this lives. Placement syntax, e.g. "376, 678?". */
   volume: string;
   /** Matter parents: what this is a physical part of. Placement syntax, e.g. "372". */
@@ -53,6 +55,15 @@ export interface FieldDefinition {
 
 export interface TagDefinition {
   /** Full tag name; "Parent: Child" denotes a sub tag. */
+  name: string;
+  description: string;
+}
+
+/**
+ * A major division of the inventory (the dark divider rows of the original sheet).
+ * Sections are kept in display order; an item may belong to several.
+ */
+export interface SectionDefinition {
   name: string;
   description: string;
 }

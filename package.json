@@ -11,6 +11,7 @@
     "google:login": "node src/server/scripts/googleLogin.ts",
     "google:setup": "node src/server/scripts/setupGoogleStorage.ts",
     "migrate:legacy": "node src/server/scripts/migrateLegacySheet.ts",
+    "migrate:photos": "node src/server/scripts/importLegacyPhotos.ts",
     "storage:copy": "node src/server/scripts/copyStorage.ts",
     "requests": "node src/server/scripts/listFeatureRequests.ts",
     "typecheck": "tsc --noEmit",

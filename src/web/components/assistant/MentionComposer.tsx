@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { ItemView } from "../../../shared/api/contracts.ts";
 import { api } from "../../api/apiClient.ts";
 import { useApp } from "../../state/appContext.tsx";
-import { KIND_ICONS, pathLabel } from "../../lib/itemDisplay.ts";
+import { KIND_ICONS } from "../../lib/itemDisplay.ts";
 import { activeMentionQuery, encodeMentions, type Mention } from "../../lib/mentionText.ts";
 import { IS_TOUCH_DEVICE } from "../../state/useMediaQuery.ts";
 import { PhotoButton } from "../PhotoButton.tsx";
@@ -133,7 +133,7 @@ export function MentionComposer({ disabled, onSend }: MentionComposerProps) {
                 <span>
                   {KIND_ICONS[item.kind]} {item.name}
                 </span>
-                <span class="subtle">{pathLabel(item)}</span>
+                <span class="subtle">{item.volumeLabel}</span>
               </button>
             </li>
           ))}

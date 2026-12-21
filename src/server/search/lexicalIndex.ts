@@ -2,7 +2,7 @@ import type { Item, ItemId } from "../../shared/domain/item.ts";
 import { editDistance, tokenize } from "./textTokens.ts";
 
 /** How strongly each item field counts toward a keyword match. */
-const FIELD_WEIGHTS = { name: 3, tags: 1.5, contents: 1, notes: 0.6 } as const;
+const FIELD_WEIGHTS = { name: 3, tags: 1.5, sections: 1, contents: 1, notes: 0.6 } as const;
 
 /** Partial credit for non exact token matches. */
 const PREFIX_MATCH_FACTOR = 0.7;
@@ -135,6 +135,7 @@ function indexDocument(item: Item): IndexedDocument {
 
   addField(item.name, FIELD_WEIGHTS.name);
   addField(item.tags.join(" "), FIELD_WEIGHTS.tags);
+  addField(item.sections.join(" "), FIELD_WEIGHTS.sections);
   addField(item.contents, FIELD_WEIGHTS.contents);
   addField(item.notes, FIELD_WEIGHTS.notes);
 

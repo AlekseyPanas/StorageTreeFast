@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { ItemView } from "../../../shared/api/contracts.ts";
 import { api } from "../../api/apiClient.ts";
 import { useApp } from "../../state/appContext.tsx";
-import { KIND_ICONS, pathLabel } from "../../lib/itemDisplay.ts";
+import { KIND_ICONS } from "../../lib/itemDisplay.ts";
 
 const RESULT_LIMIT = 8;
 
@@ -62,7 +62,7 @@ export function ItemPicker({ placeholder, onPick, excludeIds = [], autoFocus }: 
                 <span>
                   {KIND_ICONS[item.kind]} {item.name}
                 </span>
-                <span class="subtle">{pathLabel(item)}</span>
+                <span class="subtle">{item.volumeLabel}</span>
               </button>
             </li>
           ))}

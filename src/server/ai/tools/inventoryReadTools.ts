@@ -13,11 +13,11 @@ function summarizeItem(item: Item, context: ToolContext) {
     id: item.id,
     name: item.name,
     kind: item.kind,
-    location: view.path.map((ancestor) => ancestor.name).join(" > "),
     volume: item.volume ? `${item.volume}  (${view.volumeLabel})` : "",
     matter: item.matter ? `${item.matter}  (${view.matterLabel})` : undefined,
     contents: item.contents || undefined,
     tags: item.tags.length ? item.tags : undefined,
+    sections: item.sections.length ? item.sections : undefined,
   };
 }
 
@@ -26,7 +26,9 @@ export const searchItemsTool = defineTool({
   activityLabel: "Searching the inventory",
   description:
     "Hybrid keyword + semantic search over item names, contents and tags. Supports the search bar " +
-    "qualifiers: in:<ancestor name or #id>, tag:<tag>, kind:place|item|category, <field>=<value>, has:photo. " +
+    "qualifiers: in:<ancestor name or #id>, in?:<...> (also maybe-here), tag:<tag>, section:<section>, " +
+    "kind:place|item|category, <field>=<value>, has:photo|contents|notes|issues|uncertain|spread|section, " +
+    '"|" for any-of, "-" to negate. ' +
     "Use kind:category to find EEL category items. Returns best matches first.",
   schema: z.object({
     query: z.string().describe('e.g. "red box", "in:closet blanket", "kind:category cables"'),

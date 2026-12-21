@@ -1,6 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { FieldDefinition, Item, TagDefinition } from "../../../shared/domain/item.ts";
+import type {
+  FieldDefinition,
+  Item,
+  SectionDefinition,
+  TagDefinition,
+} from "../../../shared/domain/item.ts";
 import type {
   ChatMessage,
   Conversation,
@@ -26,6 +31,7 @@ import {
   messageCodec,
   proposalCodec,
   type RowCodec,
+  sectionCodec,
   tagCodec,
 } from "./sheetCodecs.ts";
 
@@ -34,6 +40,7 @@ export const SHEET_TABS = {
   items: "Items",
   fields: "Columns",
   tags: "Tags",
+  sections: "Sections",
   proposals: "AI Proposals",
   conversations: "Chats",
   messages: "Chat Messages",
@@ -161,6 +168,7 @@ export class GoogleSheetsStorage implements StorageBackend {
   readonly items: SnapshotTable<Item>;
   readonly fields: SnapshotTable<FieldDefinition>;
   readonly tags: SnapshotTable<TagDefinition>;
+  readonly sections: SnapshotTable<SectionDefinition>;
   readonly proposals: SnapshotTable<Proposal>;
   readonly conversations: SnapshotTable<Conversation>;
   readonly featureRequests: SnapshotTable<FeatureRequest>;
@@ -195,6 +203,7 @@ export class GoogleSheetsStorage implements StorageBackend {
       new ItemRowCodec(() => this.knownFields),
     );
     this.tags = new SheetTable(api, spreadsheetId, SHEET_TABS.tags, tagCodec);
+    this.sections = new SheetTable(api, spreadsheetId, SHEET_TABS.sections, sectionCodec);
     this.proposals = new SheetTable(api, spreadsheetId, SHEET_TABS.proposals, proposalCodec);
     this.conversations = new SheetTable(
       api,

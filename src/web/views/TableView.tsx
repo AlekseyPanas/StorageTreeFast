@@ -1,290 +1,325 @@
+import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import type { ItemView } from "../../shared/api/contracts.ts";
 import type { FieldDefinition } from "../../shared/domain/item.ts";
-import type { InventoryOperation } from "../../shared/domain/operations.ts";
 import { AddColumnDialog } from "../components/AddColumnDialog.tsx";
-import { FieldCell } from "../components/FieldCell.tsx";
+import { SectionsDialog } from "../components/SectionsDialog.tsx";
+import { matchesFind } from "../lib/find.ts";
+import { arrangeEntries, type ListEntry } from "../lib/grouping.ts";
 import { useApp } from "../state/appContext.tsx";
 import { NARROW_SCREEN_QUERY, useMediaQuery } from "../state/useMediaQuery.ts";
-import { KIND_ICONS, fieldValueOf, pathLabel } from "../lib/itemDisplay.ts";
-
-type SortKey = "relevance" | "name" | "location" | "id" | `field:${string}`;
+import { type Arrangement, useArrangement } from "../state/useArrangement.ts";
+import { useStoredState } from "../state/useStoredState.ts";
+import { ArrangeBar } from "./items/ArrangeBar.tsx";
+import { type SingleLineColumns, TEXT_COLUMNS, useSingleLineColumns } from "./items/columnText.ts";
+import { type ColumnId, useColumnWidths } from "./items/columnWidths.ts";
+import { ItemsTable } from "./items/ItemsTable.tsx";
+import { ItemTiles } from "./items/ItemTiles.tsx";
+import { type SortKey, sortItems } from "./items/sortItems.ts";
 
 /** Rows rendered at once; more on demand keeps phones responsive. */
-const PAGE_SIZE = 200;
+const PAGE_SIZE = 300;
 const PHONE_FIELD_KEY = "storage-tree:phone-column";
+const LAYOUT_KEY = "storage-tree:items-layout";
+const SHOW_CHECKLISTS_KEY = "storage-tree:show-checklists";
 
+type Layout = "table" | "tiles";
+
+/** The Items tab: every item (or the search results) as a compact table or as tiles. */
 export function TableView() {
-  const { store, search, visibleIds, openItem, startNewItem } = useApp();
+  const { store, startNewItem, findNeedle } = useApp();
   const snapshot = store.snapshot;
-  const [sortKey, setSortKey] = useState<SortKey>("relevance");
-  const [ascending, setAscending] = useState(true);
-  const [rowLimit, setRowLimit] = useState(PAGE_SIZE);
-  const [addingColumn, setAddingColumn] = useState(false);
   const isNarrow = useMediaQuery(NARROW_SCREEN_QUERY);
-  // Phones have room for one checklist column; the choice is remembered.
-  const [phoneFieldKey, setPhoneFieldKey] = useState(
-    () => localStorage.getItem(PHONE_FIELD_KEY) ?? "",
-  );
-  const choosePhoneField = (key: string) => {
-    setPhoneFieldKey(key);
-    localStorage.setItem(PHONE_FIELD_KEY, key);
-  };
+  const [arrangement, setArrangement] = useArrangement();
+  const [rowLimit, setRowLimit] = useState(PAGE_SIZE);
+  const [dialog, setDialog] = useState<"column" | "sections" | null>(null);
+  const [collapsed, toggleGroup] = useCollapsedGroups();
+  const [layout, setLayout] = useStoredState(LAYOUT_KEY, "table");
+  // Phones have room for one checklist column (table or tiles); the choice is remembered.
+  const [phoneFieldKey, setPhoneFieldKey] = useStoredState(PHONE_FIELD_KEY, "");
+  const widths = useColumnWidths(isNarrow ? "narrow" : "wide");
+  const singleLine = useSingleLineColumns();
+  // Checklist columns (e.g. packing) are only needed sometimes; hiding them declutters.
+  const [showChecklists, setShowChecklists] = useStoredState(SHOW_CHECKLISTS_KEY, "1");
 
+  const { rows, entries } = useItemEntries(arrangement, collapsed);
+
+  if (!snapshot) return null;
+  const checklistsShown = showChecklists === "1";
+  const shownFields = visibleFields(snapshot.fields, checklistsShown, isNarrow, phoneFieldKey);
+
+  const toggleSort = (key: SortKey) => setArrangement(withSortToggled(arrangement, key));
+  const shownEntries = entries.slice(
+    0,
+    Math.max(rowLimit, lastMatchIndex(entries, findNeedle) + 1),
+  );
+
+  return (
+    <div class="table-view">
+      <ItemsToolbar
+        shownCount={rows.length}
+        totalCount={snapshot.items.length}
+        layout={layout as Layout}
+        onLayoutChange={setLayout}
+        onManageSections={() => setDialog("sections")}
+        onAddColumn={() => setDialog("column")}
+        onAddItem={() => startNewItem({})}
+      >
+        <ViewOptions
+          fields={snapshot.fields}
+          checklistsShown={checklistsShown}
+          onChecklistsShownChange={(shown) => setShowChecklists(shown ? "1" : "0")}
+          phoneFieldKey={isNarrow ? phoneFieldKey : null}
+          onPhoneFieldChange={setPhoneFieldKey}
+          singleLine={layout === "tiles" ? singleLine : null}
+        />
+      </ItemsToolbar>
+      <ArrangeBar arrangement={arrangement} fields={snapshot.fields} onChange={setArrangement} />
+
+      <div class="table-scroll">
+        {layout === "tiles" ? (
+          <ItemTiles
+            entries={shownEntries}
+            fields={shownFields}
+            singleLine={singleLine}
+            onToggleGroup={toggleGroup}
+            onAddToGroup={startNewItem}
+          />
+        ) : (
+          <ItemsTable
+            entries={shownEntries}
+            rows={rows}
+            allItems={snapshot.items}
+            fields={shownFields}
+            columns={columnsFor(shownFields, isNarrow)}
+            widths={widths}
+            sort={arrangement.sort}
+            onSort={toggleSort}
+            hideSections={arrangement.levels.includes("section")}
+            singleLine={singleLine}
+            onToggleGroup={toggleGroup}
+            onAddToGroup={startNewItem}
+          />
+        )}
+        {entries.length > shownEntries.length && (
+          <button class="show-more" onClick={() => setRowLimit(shownEntries.length + PAGE_SIZE)}>
+            Show {Math.min(PAGE_SIZE, entries.length - shownEntries.length)} more
+          </button>
+        )}
+      </div>
+
+      {dialog === "column" && <AddColumnDialog onClose={() => setDialog(null)} />}
+      {dialog === "sections" && <SectionsDialog onClose={() => setDialog(null)} />}
+    </div>
+  );
+}
+
+/** Rows are shown in pages, but never so few that a Find match is left out. */
+function lastMatchIndex(entries: ListEntry[], findNeedle: string): number {
+  if (!findNeedle) return -1;
+  return entries.findLastIndex(
+    (entry) => entry.type === "item" && matchesFind(entry.item, findNeedle),
+  );
+}
+
+/** Clicking the current sort column flips its direction; another column sorts ascending. */
+function withSortToggled(arrangement: Arrangement, key: SortKey): Arrangement {
+  const { sort } = arrangement;
+  return {
+    ...arrangement,
+    sort: sort.key === key ? { key, ascending: !sort.ascending } : { key, ascending: true },
+  };
+}
+
+/** Groups the user folded away, by their path; not remembered across visits. */
+function useCollapsedGroups(): [ReadonlySet<string>, (path: string) => void] {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (path: string) => {
+    const next = new Set(collapsed);
+    if (next.has(path)) next.delete(path);
+    else next.add(path);
+    setCollapsed(next);
+  };
+  return [collapsed, toggle];
+}
+
+/** Checklist columns to show: none when hidden, the chosen one on phones, all otherwise. */
+function visibleFields(
+  fields: FieldDefinition[],
+  shown: boolean,
+  isNarrow: boolean,
+  phoneFieldKey: string,
+): FieldDefinition[] {
+  if (!shown) return [];
+  return isNarrow ? fields.filter((field) => field.key === phoneFieldKey) : fields;
+}
+
+/** The visible items in display order, and the same arranged into nested groups. */
+function useItemEntries(
+  arrangement: Arrangement,
+  collapsed: ReadonlySet<string>,
+): { rows: ItemView[]; entries: ListEntry[] } {
+  const { store, search, visibleIds, findNeedle } = useApp();
+  const snapshot = store.snapshot;
   const rows = useMemo(() => {
     if (!snapshot) return [];
     const relevanceOrder = new Map(
       search.result?.hits.map((hit, index) => [hit.itemId, index]) ?? [],
     );
     const shown = snapshot.items.filter((item) => visibleIds === null || visibleIds.has(item.id));
-    return sortItems(shown, sortKey, ascending, relevanceOrder, snapshot.fields);
-  }, [snapshot, visibleIds, search.result, sortKey, ascending]);
+    return sortItems(shown, arrangement.sort, relevanceOrder, snapshot.fields);
+  }, [snapshot, visibleIds, search.result, arrangement.sort]);
 
-  if (!snapshot) return null;
-  const fields = isNarrow
-    ? snapshot.fields.filter((field) => field.key === phoneFieldKey)
-    : snapshot.fields;
+  const entries = useMemo(
+    () =>
+      arrangeEntries(
+        rows,
+        arrangement.levels,
+        { sections: snapshot?.sections ?? [] },
+        collapsed,
+        (item) => matchesFind(item, findNeedle),
+      ),
+    [rows, arrangement.levels, collapsed, snapshot, findNeedle],
+  );
 
-  const toggleSort = (key: SortKey) => {
-    if (key === sortKey) setAscending(!ascending);
-    else {
-      setSortKey(key);
-      setAscending(true);
-    }
-  };
+  return { rows, entries };
+}
 
+/** Phones show the checklist column, the name and where it is; wide screens show everything. */
+function columnsFor(fields: FieldDefinition[], isNarrow: boolean): ColumnId[] {
+  const fieldColumns = fields.map((field): ColumnId => `field:${field.key}`);
+  return isNarrow
+    ? [...fieldColumns, "name", "placement"]
+    : [...fieldColumns, "name", "placement", "tags", "id"];
+}
+
+interface ItemsToolbarProps {
+  shownCount: number;
+  totalCount: number;
+  layout: Layout;
+  onLayoutChange: (layout: Layout) => void;
+  /** Controls that depend on the layout, shown before the actions. */
+  children: ComponentChildren;
+  onManageSections: () => void;
+  onAddColumn: () => void;
+  onAddItem: () => void;
+}
+
+function ItemsToolbar(props: ItemsToolbarProps) {
   return (
-    <div class="table-view">
-      <div class="view-toolbar">
-        <span class="muted">
-          {rows.length} of {snapshot.items.length} items
-        </span>
-        {isNarrow && snapshot.fields.length > 0 && (
-          <select
-            class="compact-select"
-            value={phoneFieldKey}
-            onChange={(event) => choosePhoneField((event.target as HTMLSelectElement).value)}
+    <div class="view-toolbar">
+      <span class="muted">
+        {props.shownCount} of {props.totalCount}
+      </span>
+      <div class="segmented" role="group" aria-label="Layout">
+        {(["table", "tiles"] as Layout[]).map((option) => (
+          <button
+            key={option}
+            class={props.layout === option ? "active" : ""}
+            onClick={() => props.onLayoutChange(option)}
           >
-            <option value="">No checklist column</option>
-            {snapshot.fields.map((field) => (
-              <option key={field.key} value={field.key}>
-                ☑ {field.label}
-              </option>
-            ))}
-          </select>
-        )}
-        <div class="toolbar-actions">
-          <button onClick={() => setAddingColumn(true)}>+ Column</button>
-          <button class="primary" onClick={() => startNewItem({})}>
-            + Item
+            {option === "table" ? "☰ Table" : "▦ Tiles"}
           </button>
-        </div>
+        ))}
       </div>
-
-      <div class="table-scroll">
-        <table class="items-table">
-          <thead>
-            <tr>
-              {fields.map((field) => (
-                <FieldHeader
-                  key={field.key}
-                  field={field}
-                  rows={rows}
-                  allItems={snapshot.items}
-                  onSort={() => toggleSort(`field:${field.key}`)}
-                />
-              ))}
-              <SortHeader
-                label="Name"
-                sortKey="name"
-                current={sortKey}
-                ascending={ascending}
-                onSort={toggleSort}
-              />
-              <SortHeader
-                label="Location"
-                sortKey="location"
-                current={sortKey}
-                ascending={ascending}
-                onSort={toggleSort}
-              />
-              <th>Placement</th>
-              <th>Tags</th>
-              <SortHeader
-                label="#"
-                sortKey="id"
-                current={sortKey}
-                ascending={ascending}
-                onSort={toggleSort}
-              />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, rowLimit).map((item) => (
-              <tr key={item.id} onClick={() => openItem(item.id)}>
-                {fields.map((field) => (
-                  <td
-                    key={field.key}
-                    class="field-cell"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <FieldCell item={item} field={field} />
-                  </td>
-                ))}
-                <td class="name-cell">
-                  <span class="kind-icon" title={item.kind}>
-                    {KIND_ICONS[item.kind]}
-                  </span>
-                  <span class="item-name">{item.name}</span>
-                  {item.photos.length > 0 && <span title="Has photos"> 📷</span>}
-                  {item.contents && <div class="subtle">contains: {item.contents}</div>}
-                </td>
-                <td class="path-cell">{pathLabel(item)}</td>
-                <td class="placement-cell" title={item.volume}>
-                  {item.volumeLabel}
-                  {item.matterLabel && <div class="subtle">part of {item.matterLabel}</div>}
-                </td>
-                <td class="tags-cell">
-                  {item.tags.map((tag) => (
-                    <span key={tag} class="tag">
-                      {tag}
-                    </span>
-                  ))}
-                </td>
-                <td class="muted">{item.id}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {rows.length > rowLimit && (
-          <button class="show-more" onClick={() => setRowLimit(rowLimit + PAGE_SIZE)}>
-            Show {Math.min(PAGE_SIZE, rows.length - rowLimit)} more
-          </button>
-        )}
+      {props.children}
+      <div class="toolbar-actions">
+        <button onClick={props.onManageSections}>Sections</button>
+        <button onClick={props.onAddColumn}>+ Column</button>
+        <button class="primary" onClick={props.onAddItem}>
+          + Item
+        </button>
       </div>
-
-      {addingColumn && <AddColumnDialog onClose={() => setAddingColumn(false)} />}
     </div>
   );
 }
 
-function SortHeader(props: {
-  label: string;
-  sortKey: SortKey;
-  current: SortKey;
-  ascending: boolean;
-  onSort: (key: SortKey) => void;
+/**
+ * The checklist show/hide button, the phone's checklist column picker, and (for tiles,
+ * which have no column headers) the one-line toggles.
+ */
+function ViewOptions(props: {
+  fields: FieldDefinition[];
+  checklistsShown: boolean;
+  onChecklistsShownChange: (shown: boolean) => void;
+  /** The phone's checklist column, or null on wide screens. */
+  phoneFieldKey: string | null;
+  onPhoneFieldChange: (key: string) => void;
+  /** Present only when the one-line toggles apply. */
+  singleLine: SingleLineColumns | null;
+}) {
+  const hasFields = props.fields.length > 0;
+  return (
+    <>
+      {hasFields && (
+        <button
+          class={props.checklistsShown ? "active-toggle" : ""}
+          aria-pressed={props.checklistsShown}
+          onClick={() => props.onChecklistsShownChange(!props.checklistsShown)}
+          title="Show or hide your checklist columns (Prep1, …)"
+        >
+          ☑ Checklists
+        </button>
+      )}
+      {hasFields && props.checklistsShown && props.phoneFieldKey !== null && (
+        <PhoneFieldPicker
+          fields={props.fields}
+          value={props.phoneFieldKey}
+          onChange={props.onPhoneFieldChange}
+        />
+      )}
+      {props.singleLine && <OneLineToggles singleLine={props.singleLine} />}
+    </>
+  );
+}
+
+/** Phones have room for one checklist column; this picks which. */
+function PhoneFieldPicker(props: {
+  fields: FieldDefinition[];
+  value: string;
+  onChange: (key: string) => void;
 }) {
   return (
-    <th class="sortable" onClick={() => props.onSort(props.sortKey)}>
-      {props.label}
-      {props.current === props.sortKey ? (props.ascending ? " ▲" : " ▼") : ""}
-    </th>
+    <select
+      class="compact-select"
+      value={props.value}
+      aria-label="Checklist column to show"
+      onChange={(event) => props.onChange((event.target as HTMLSelectElement).value)}
+    >
+      <option value="">No checklist column</option>
+      {props.fields.map((field) => (
+        <option key={field.key} value={field.key}>
+          ☑ {field.label}
+        </option>
+      ))}
+    </select>
   );
 }
 
-interface FieldHeaderProps {
-  field: FieldDefinition;
-  rows: ItemView[];
-  allItems: ItemView[];
-  onSort: () => void;
-}
+const ONE_LINE_LABELS: Record<string, string> = {
+  name: "Name",
+  placement: "Placement",
+  tags: "Tags",
+};
 
-/** Column header with progress and bulk actions, e.g. clearing every "packed" checkmark after a trip. */
-function FieldHeader({ field, rows, allItems, onSort }: FieldHeaderProps) {
-  const { store, notify } = useApp();
-  const [open, setOpen] = useState(false);
-  const checkedShown = rows.filter((item) => fieldValueOf(item, field) === true).length;
-
-  const setValue = async (items: ItemView[], value: boolean) => {
-    setOpen(false);
-    const operations: InventoryOperation[] = items
-      .filter((item) => fieldValueOf(item, field) !== value)
-      .map((item) => ({
-        type: "update_item",
-        itemId: item.id,
-        changes: { fields: { [field.key]: value } },
-      }));
-    if (operations.length === 0) return;
-    const error = await store.apply(operations);
-    notify(
-      error ?? `Set ${field.label} on ${operations.length} items`,
-      error ? "error" : "success",
-    );
-  };
-
-  const deleteColumn = async () => {
-    setOpen(false);
-    if (!confirm(`Delete the column "${field.label}" and its values on every item?`)) return;
-    const error = await store.apply([{ type: "delete_field", key: field.key }]);
-    notify(error ?? `Deleted column ${field.label}`, error ? "error" : "success");
-  };
-
+/** In tiles there are no column headers, so the one-line choices are offered here. */
+function OneLineToggles({ singleLine }: { singleLine: SingleLineColumns }) {
   return (
-    <th class="field-header">
-      <span class="sortable" onClick={onSort} title={`Search with ${field.key}=…`}>
-        {field.label}
-      </span>
-      {field.type === "boolean" && checkedShown > 0 && (
-        <span class="field-progress">
-          {checkedShown}/{rows.length}
-        </span>
-      )}
-      <button
-        class="menu-button"
-        onClick={() => setOpen(!open)}
-        aria-label={`${field.label} column actions`}
-      >
-        ▾
-      </button>
-      {open && (
-        <div class="menu">
-          {field.type === "boolean" && (
-            <button onClick={() => setValue(rows, true)}>Check all shown ({rows.length})</button>
-          )}
-          {field.type === "boolean" && (
-            <button onClick={() => setValue(rows, false)}>Uncheck all shown</button>
-          )}
-          {field.type === "boolean" && (
-            <button onClick={() => setValue(allItems, false)}>Reset: uncheck every item</button>
-          )}
-          <button class="danger" onClick={deleteColumn}>
-            Delete column
-          </button>
-        </div>
-      )}
-    </th>
+    <span
+      class="one-line-toggles"
+      title="Cut these to one line (…) instead of showing the full text"
+    >
+      One line:
+      {TEXT_COLUMNS.map((column) => (
+        <button
+          key={column}
+          class={singleLine.isSingleLine(column) ? "active" : ""}
+          aria-pressed={singleLine.isSingleLine(column)}
+          onClick={() => singleLine.toggle(column)}
+        >
+          {ONE_LINE_LABELS[column]}
+        </button>
+      ))}
+    </span>
   );
-}
-
-function sortItems(
-  items: ItemView[],
-  sortKey: SortKey,
-  ascending: boolean,
-  relevanceOrder: Map<number, number>,
-  fields: FieldDefinition[],
-): ItemView[] {
-  const direction = ascending ? 1 : -1;
-  const keyOf = (item: ItemView): string | number => {
-    if (sortKey === "relevance") return relevanceOrder.get(item.id) ?? Number.MAX_SAFE_INTEGER;
-    if (sortKey === "id") return item.id;
-    if (sortKey === "location") return pathLabel(item).toLowerCase();
-    if (sortKey === "name") return item.name.toLowerCase();
-    const field = fields.find((candidate) => `field:${candidate.key}` === sortKey);
-    const value = field ? fieldValueOf(item, field) : null;
-    return typeof value === "boolean" ? (value ? 0 : 1) : String(value ?? "").toLowerCase();
-  };
-
-  // With no search, "relevance" means alphabetical.
-  const effectiveKeyOf =
-    sortKey === "relevance" && relevanceOrder.size === 0
-      ? (item: ItemView) => item.name.toLowerCase()
-      : keyOf;
-  return [...items].sort((first, second) => {
-    const firstKey = effectiveKeyOf(first);
-    const secondKey = effectiveKeyOf(second);
-    if (firstKey < secondKey) return -direction;
-    if (firstKey > secondKey) return direction;
-    return 0;
-  });
 }

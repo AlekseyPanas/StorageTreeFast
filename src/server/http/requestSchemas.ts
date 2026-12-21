@@ -10,6 +10,7 @@ const newItem = z.object({
   name: z.string(),
   kind: itemKind,
   tags: z.array(z.string()),
+  sections: z.array(z.string()).optional(),
   volume: z.string(),
   matter: z.string(),
   contents: z.string(),
@@ -22,6 +23,7 @@ const itemChanges = z.object({
   name: z.string().optional(),
   kind: itemKind.optional(),
   tags: z.array(z.string()).optional(),
+  sections: z.array(z.string()).optional(),
   volume: z.string().optional(),
   matter: z.string().optional(),
   contents: z.string().optional(),
@@ -51,6 +53,18 @@ export const operationSchema = z.discriminatedUnion("type", [
     type: z.literal("create_tag"),
     tag: z.object({ name: z.string(), description: z.string() }),
   }),
+  z.object({
+    type: z.literal("create_section"),
+    section: z.object({ name: z.string(), description: z.string() }),
+    position: z.number().int().nonnegative().optional(),
+  }),
+  z.object({
+    type: z.literal("update_section"),
+    name: z.string(),
+    changes: z.object({ name: z.string().optional(), description: z.string().optional() }),
+    position: z.number().int().nonnegative().optional(),
+  }),
+  z.object({ type: z.literal("delete_section"), name: z.string() }),
 ]);
 
 export const operationsRequestSchema = z.object({ operations: z.array(operationSchema).min(1) });

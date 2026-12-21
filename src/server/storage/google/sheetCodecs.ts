@@ -8,6 +8,7 @@ import type {
   FieldDefinition,
   FieldValue,
   Item,
+  SectionDefinition,
   TagDefinition,
 } from "../../../shared/domain/item.ts";
 import { formatPlacement, tryParsePlacement } from "../../../shared/domain/placementSyntax.ts";
@@ -142,10 +143,11 @@ const ITEM_COLUMNS = {
   id: "ID",
   name: "Name",
   kind: "Kind",
-  location: "Location (read only)",
+  placementNames: "Placement (read only)",
   volume: "Volume Parents",
   matter: "Matter Parents",
   tags: "Tags",
+  sections: "Sections",
   contents: "Probably Contains",
   notes: "Notes",
   photos: "Photos",
@@ -153,8 +155,12 @@ const ITEM_COLUMNS = {
 } as const;
 
 /**
+/** Columns written by earlier versions; ignored until the next save rewrites the header row. */
+const RETIRED_HEADERS = ["Location (read only)"];
+
+/**
  * Items codec. One column per custom field follows the fixed columns, headed by
- * the field key. "Location (read only)" renders the volume parents by name so
+ * the field key. "Placement (read only)" renders the volume parents by name so
  * the sheet reads naturally; it is ignored when loading.
  */
 export class ItemRowCodec implements RowCodec<Item> {
@@ -177,10 +183,11 @@ export class ItemRowCodec implements RowCodec<Item> {
       item.id,
       item.name,
       item.kind,
-      readableLocation(item.volume, namesById),
+      readablePlacement(item.volume, namesById),
       item.volume,
       item.matter,
       item.tags.join(LIST_SEPARATOR),
+      item.sections.join(LIST_SEPARATOR),
       item.contents,
       item.notes,
       item.photos.join(LIST_SEPARATOR),
@@ -193,7 +200,7 @@ export class ItemRowCodec implements RowCodec<Item> {
     const idText = row.text(ITEM_COLUMNS.id).trim();
     if (!idText) return null;
 
-    const fixedHeaders = new Set<string>(Object.values(ITEM_COLUMNS));
+    const fixedHeaders = new Set<string>([...Object.values(ITEM_COLUMNS), ...RETIRED_HEADERS]);
     const definitions = new Map(this.fieldDefinitions().map((field) => [field.key, field]));
     const fields: Record<string, FieldValue> = {};
     for (const header of row.headers()) {
@@ -208,6 +215,7 @@ export class ItemRowCodec implements RowCodec<Item> {
       volume: row.text(ITEM_COLUMNS.volume),
       matter: row.text(ITEM_COLUMNS.matter),
       tags: row.list(ITEM_COLUMNS.tags),
+      sections: row.list(ITEM_COLUMNS.sections),
       contents: row.text(ITEM_COLUMNS.contents),
       notes: row.text(ITEM_COLUMNS.notes),
       photos: row.list(ITEM_COLUMNS.photos),
@@ -226,7 +234,7 @@ export class ItemRowCodec implements RowCodec<Item> {
   }
 }
 
-function readableLocation(volume: string, namesById: Map<number, string>): string {
+function readablePlacement(volume: string, namesById: Map<number, string>): string {
   const parsed = tryParsePlacement(volume);
   if (!parsed.expression) return volume;
   return formatPlacement(parsed.expression, (itemId) => namesById.get(itemId) ?? `#${itemId}`);
@@ -269,6 +277,18 @@ export const fieldCodec = new ColumnListCodec<FieldDefinition>(
           defaultValue: row.json<FieldValue>("Default", null),
           createdAt: row.text("Created"),
         }
+      : null,
+);
+
+/** Sections in display order: the row order is the order of the table's segments. */
+export const sectionCodec = new ColumnListCodec<SectionDefinition>(
+  [
+    { header: "Section", write: (section) => section.name },
+    { header: "Description", write: (section) => section.description },
+  ],
+  (row) =>
+    row.text("Section")
+      ? { name: row.text("Section"), description: row.text("Description") }
       : null,
 );
 

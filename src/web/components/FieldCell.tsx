@@ -4,8 +4,12 @@ import type { FieldDefinition, FieldValue } from "../../shared/domain/item.ts";
 import { useApp } from "../state/appContext.tsx";
 import { fieldValueOf, formatFieldValue, parseFieldInput } from "../lib/itemDisplay.ts";
 
-/** Editable cell for a custom column: a checkbox for booleans, inline text otherwise. */
-export function FieldCell({ item, field }: { item: ItemView; field: FieldDefinition }) {
+/**
+ * Editable cell for a custom column: a checkbox for booleans, inline text otherwise.
+ * `caption` labels the checkbox where there is no column header (the tile view).
+ */
+export function FieldCell(props: { item: ItemView; field: FieldDefinition; caption?: string }) {
+  const { item, field, caption } = props;
   const { store, notify } = useApp();
   const savedValue = fieldValueOf(item, field);
   const [editing, setEditing] = useState(false);
@@ -32,6 +36,7 @@ export function FieldCell({ item, field }: { item: ItemView; field: FieldDefinit
           checked={value === true}
           onChange={(event) => void save((event.target as HTMLInputElement).checked)}
         />
+        {caption && <span class="field-caption">{caption}</span>}
       </label>
     );
   }

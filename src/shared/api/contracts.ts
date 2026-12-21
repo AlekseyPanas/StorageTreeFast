@@ -1,6 +1,12 @@
 /** Shapes exchanged between the HTTP API and the web client. */
 
-import type { FieldDefinition, Item, ItemId, TagDefinition } from "../domain/item.ts";
+import type {
+  FieldDefinition,
+  Item,
+  ItemId,
+  SectionDefinition,
+  TagDefinition,
+} from "../domain/item.ts";
 import type { InventoryOperation } from "../domain/operations.ts";
 import type {
   ChatContentBlock,
@@ -19,8 +25,6 @@ export interface ParentLinkView {
 }
 
 export interface ItemView extends Item {
-  /** Primary chain of ancestors from the root, excluding the item. */
-  path: { id: ItemId; name: string }[];
   parents: ParentLinkView[];
   /** Volume placement rendered with names, e.g. "CA, CALI OUTLETS?". */
   volumeLabel: string;
@@ -39,6 +43,8 @@ export interface InventorySnapshot {
   items: ItemView[];
   fields: FieldDefinition[];
   tags: TagDefinition[];
+  /** In display order. */
+  sections: SectionDefinition[];
   issues: ValidationIssue[];
   storage: StorageStatusView;
   semanticSearchAvailable: boolean;
@@ -127,4 +133,5 @@ export const SERVER_EVENTS = {
   inventoryChanged: "inventory-changed",
   proposalsChanged: "proposals-changed",
   chatActivity: "chat-activity",
+  storageStatus: "storage-status",
 } as const;

@@ -21,7 +21,7 @@ function roundTrip<RecordType>(
 }
 
 describe("sheet row codecs", () => {
-  it("round-trips items, including custom columns and a readable location", () => {
+  it("round-trips items, including custom columns and a readable placement", () => {
     const codec = new ItemRowCodec(() => [PACKED_FIELD]);
     const items = [
       makeItem({ id: 0, name: "EVERYTHING", kind: "place", fields: { packed: false } }),
@@ -34,7 +34,18 @@ describe("sheet row codecs", () => {
       }),
     ];
     const rows = codec.toRows(items);
-    assert.equal(rows[1]?.[3], "EVERYTHING?", "location column shows names");
+    assert.equal(rows[1]?.[3], "EVERYTHING?", "placement column shows names");
+    assert.deepEqual(roundTrip(codec, items), items);
+  });
+
+  it("ignores the retired Location column of sheets written by earlier versions", () => {
+    const codec = new ItemRowCodec(() => [PACKED_FIELD]);
+    const items = [makeItem({ id: 1, name: "Bag", fields: { packed: true } })];
+    const headers = codec
+      .headers(items)
+      .map((header) => (header === "Placement (read only)" ? "Location (read only)" : header));
+    const [row] = codec.toRows(items);
+    assert.deepEqual(codec.fromRow(new CellReader(headers, row ?? []))?.fields, { packed: true });
     assert.deepEqual(roundTrip(codec, items), items);
   });
 

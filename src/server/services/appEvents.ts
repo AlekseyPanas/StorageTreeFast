@@ -1,9 +1,11 @@
 import { EventEmitter } from "node:events";
+import type { PersistenceStatus } from "./persistenceQueue.ts";
 
 export interface AppEventPayloads {
   "inventory-changed": { version: number };
   "proposals-changed": { conversationId: string };
   "chat-activity": { conversationId: string; status: string };
+  "storage-status": PersistenceStatus;
 }
 
 export type AppEventName = keyof AppEventPayloads;

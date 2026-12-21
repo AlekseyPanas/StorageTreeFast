@@ -25,10 +25,10 @@ function matchesFilter(item: Item, filter: SearchFilter, context: FilterContext)
       return item.id === filter.itemId;
     case "kind":
       return alternativesOf(filter.text).some((kind) => item.kind.startsWith(kind.toLowerCase()));
-    case "tag": {
-      const wanted = alternativesOf(filter.text).map((tag) => tag.toLowerCase());
-      return item.tags.some((tag) => wanted.some((prefix) => tag.toLowerCase().startsWith(prefix)));
-    }
+    case "tag":
+      return startsWithAny(item.tags, filter.text);
+    case "section":
+      return startsWithAny(item.sections, filter.text);
     case "has":
       return hasProperty(item, filter.what, context);
     case "field":
@@ -38,10 +38,17 @@ function matchesFilter(item: Item, filter: SearchFilter, context: FilterContext)
   }
 }
 
+/** True if any name starts with one of the "|" separated alternatives, ignoring case. */
+function startsWithAny(names: string[], alternatives: string): boolean {
+  const wanted = alternativesOf(alternatives).map((prefix) => prefix.toLowerCase());
+  return names.some((name) => wanted.some((prefix) => name.toLowerCase().startsWith(prefix)));
+}
+
 function hasProperty(item: Item, what: string, context: FilterContext): boolean {
   if (what.startsWith("photo")) return item.photos.length > 0;
   if (what.startsWith("content")) return item.contents.trim().length > 0;
   if (what.startsWith("note")) return item.notes.trim().length > 0;
+  if (what.startsWith("section")) return item.sections.length > 0;
   if (what.startsWith("issue")) return context.itemIdsWithIssues.has(item.id);
   if (what.startsWith("uncertain"))
     return context.inventory.parentLinksOf(item.id).some((link) => link.uncertain);

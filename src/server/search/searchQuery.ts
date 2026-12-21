@@ -6,10 +6,12 @@
  *   in?:closet          also counting "maybe here" (?) and spread placements
  *   in:#376             inside item 376
  *   tag:body            has a tag (or sub tag) starting with "body"
+ *   section:tech        listed under a section starting with "tech"
  *   kind:category       place | item | category
  *   packed=true         a custom column equals a value   (also packed!=true)
  *   has:photo           has:photo | has:contents | has:notes | has:issues | has:uncertain | has:spread
- *   tag:hiking|skiing   "|" means "any of" for tag:, kind:, in: and = values
+ *                       | has:section
+ *   tag:hiking|skiing   "|" means "any of" for tag:, section:, kind:, in: and = values
  *   #123                exactly item 123
  *   -tag:body           any qualifier can be negated with a leading "-"
  *
@@ -25,6 +27,7 @@ export type SearchFilter =
       negated: boolean;
     }
   | { type: "tag"; text: string; negated: boolean }
+  | { type: "section"; text: string; negated: boolean }
   | { type: "kind"; text: string; negated: boolean }
   | { type: "field"; key: string; value: string; negated: boolean }
   | { type: "has"; what: string; negated: boolean }
@@ -77,6 +80,8 @@ function buildQualifier(
     }
     case "tag":
       return { type: "tag", text: value, negated };
+    case "section":
+      return { type: "section", text: value, negated };
     case "kind":
       return { type: "kind", text: value, negated };
     case "has":

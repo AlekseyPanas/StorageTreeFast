@@ -45,6 +45,14 @@ export function useInventoryStore(): InventoryStore {
   );
   useServerEvent(SERVER_EVENTS.inventoryChanged, onInventoryChanged);
 
+  // Save progress arrives on its own, so "Saving…" turns into "Saved" without a reload.
+  const onStorageStatus = useCallback((status: Partial<InventorySnapshot["storage"]>) => {
+    setSnapshot((current) =>
+      current ? { ...current, storage: { ...current.storage, ...status } } : current,
+    );
+  }, []);
+  useServerEvent(SERVER_EVENTS.storageStatus, onStorageStatus);
+
   const apply = useCallback(
     async (operations: InventoryOperation[]) => {
       const result = await api.applyOperations(operations);

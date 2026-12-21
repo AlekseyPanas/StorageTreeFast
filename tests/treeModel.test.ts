@@ -7,7 +7,6 @@ import { makeItem } from "./support/testServices.ts";
 function view(id: number, name: string, parents: Partial<ParentLinkView>[] = []): ItemView {
   return {
     ...makeItem({ id, name }),
-    path: [],
     volumeLabel: "",
     matterLabel: "",
     parents: parents.map((link) => ({

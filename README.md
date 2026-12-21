@@ -4,11 +4,20 @@ A personal inventory you mostly *query* instead of maintain. It runs on your Mac
 phone over Wi-Fi (scan the QR code), keeps its data in a Google Sheet, and has an AI assistant
 that turns "I just looked inside my @red box and found a sleeping bag" into edits you approve.
 
-- **Items view**: the whole inventory as a table: name, location path, placement, tags and your own
-  checklist columns (e.g. packing). Tick boxes inline; bulk check/uncheck/reset from the column menu.
-- **Tree view**: where things are (volume) and what things are made of (matter). A search
-  filters the tree and joins matches to their nearest visible ancestor ("via …").
-- **Search bar** shared by all views: hybrid keyword + meaning search, plus qualifiers (below).
+- **Items view**: the whole inventory as a table (name, placement, tags and your own checklist
+  columns, e.g. packing) or as **tiles**. Text shows in full by default; a column's ¶/⋯ toggle cuts
+  it to one line. Drag a header's edge to resize a column (double-click to reset). **☑ Checklists**
+  shows or hides your checklist columns. **Group by** Section, Type (categories first) and/or Tag,
+  in any order, **then sort by** any column; group bars stick to the top while you scroll. All of
+  these are remembered per device. Categories are tinted so they stand out.
+- **Tree view**: where things are (volume) and what things are made of (matter). Ancestors stay
+  pinned at the top while you scroll through their contents. A search filters the tree and joins
+  matches to their nearest visible ancestor ("via …").
+- **Filter** (the search box) shared by all views: hybrid keyword + meaning search, plus
+  qualifiers (below); it hides what does not match.
+- **Find** next to it (Ctrl+F / ⌘F), like a browser's find: marks names containing the text among
+  the shown items, opens tree branches and groups to reveal them, jumps to the first match, and
+  cycles with ‹ › or Enter / Shift+Enter, with a "3 / 12" counter.
 - **Assistant**: chat with `@` mentions, photos, and an *AI-prepared edits for your approval*
   list where each edit can be accepted, edited or discarded. It can also record feature requests.
 - **History** with undo, **Requests** (feature requests recorded from chat).
@@ -99,17 +108,19 @@ If Ollama is not running, search falls back to keywords only (the search bar say
 
 | Query | Meaning |
 |---|---|
-| `red box` | names, contents and tags, by words and by meaning |
+| `red box` | names, contents, tags, sections and notes, by words and by meaning |
 | `in:closet` / `in:#376` | definitely inside something named like "closet" / inside item 376 |
 | `in?:closet` | …also counting "maybe here" (`?`) placements |
-| `tag:paragliding\|hiking` | has any of these tags (`\|` means or; works for `tag:`, `kind:`, `in:`, `=`) |
+| `tag:paragliding\|hiking` | has any of these tags (`\|` means or; works for `tag:`, `section:`, `kind:`, `in:`, `=`) |
+| `section:tech` | listed under a section starting with "tech" |
 | `tag:"clothes: shoes"` | quote values with spaces |
 | `kind:category` | `place`, `item` or `category` (EEL) |
 | `prep1=true`, `packed!=true` | custom column values |
-| `has:uncertain` | also `has:photo`, `has:contents`, `has:notes`, `has:issues`, `has:spread` |
+| `has:uncertain` | also `has:photo`, `has:contents`, `has:notes`, `has:issues`, `has:spread`, `has:section` |
 | `-tag:body` | a leading `-` negates a qualifier |
 
-Press `/` to jump to the search bar.
+Press `/` to jump to the search bar. The **?** button next to it opens the full reference with
+examples you can tap (`src/web/lib/searchHelp.ts`).
 
 ## Data model
 
@@ -123,6 +134,7 @@ The original sheet's ideas are kept, but formalized so the code can enforce them
 | UPPERCASE names = fixed volumes | `kind: place` |
 | "All Except Explicit Entries: …" | `kind: category` (EEL) |
 | Prep checkboxes | custom columns (`prep1`, `prep2`, `prep4`); add your own from the UI |
+| Grey divider rows (Container, Tech, …) | **sections**: like tags, but they split the table into segments ("By section"); an item can be in several. Manage them with the **Sections** button. |
 
 **Placement syntax** (both parent columns): `376` inside · `376?` maybe inside ·
 `376, 678?` inside 376 and maybe more precisely in 678 · `[562, 778]` spread across ·
@@ -130,7 +142,7 @@ The original sheet's ideas are kept, but formalized so the code can enforce them
 
 **Rules enforced on every change** (`src/server/domain/validation/rules.ts`): placements parse;
 parents exist; no item is its own ancestor; everything except EVERYTHING has a parent; custom
-column values match their type; text fits in a sheet cell. Warnings (not blocking): unknown tags,
+column values match their type; text fits in a sheet cell; sections exist. Warnings (not blocking): unknown tags,
 duplicate names, and a matter part sitting somewhere its whole is not (the old "check the
 whole's volume parents" rule). A change is only refused for errors it *introduces*, so old data
 problems never block unrelated edits.
@@ -154,7 +166,19 @@ npm run migrate:legacy -- --items Items.csv --tags Tags.csv --target json
 ```
 
 It writes `data/migration-report.md`, which lists everything it changed (duplicate ids,
-repaired brackets) and any remaining rule violations.
+repaired brackets) and any remaining rule violations. Add `--ideas Ideas.txt` (the text of the
+"Ideas Dump" tab) to keep it as an open feature request.
+
+The sheet's photos are Drive links the app cannot open (it only reaches files it created). To
+import them, download each linked photo into a folder, named by its Drive file id
+(`<id>.jpg`), then run:
+
+```bash
+npm run migrate:photos -- --dir downloaded-photos --target google
+```
+
+Each photo is re-uploaded to the app's Photos folder and the item's link is replaced. Links
+without a downloaded file are left as they are, so the command can be re-run.
 
 ## Feature requests
 
